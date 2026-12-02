@@ -89,25 +89,45 @@ final readonly class AppMailPreferences
 
     public function preview(#[\SensitiveParameter] string $bearer, string $id, string $locale, MailCustomization $draft): RenderedMail
     {
-        return $this->guard->writeForBearer($bearer, function (int $ownerId) use ($id, $locale, $draft): RenderedMail {
-            $this->catalog->getForOwner($ownerId, $id, $locale);
-            // Never inherit a BO override or another account's appearance.
-            $appearance = $this->repository->appearance($ownerId, $locale)['value']
-                ?? ($locale !== 'en' ? $this->repository->appearance($ownerId, 'en')['value'] : null)
-                ?? new MailAppearance();
-            return $this->renderer->previewForContext(new MailRenderContext($id, $locale, $draft, $appearance));
-        });
+        return $this->guard->writeForBearer($bearer, fn (int $ownerId): RenderedMail =>
+            $this->renderTemplateDraft($ownerId, $id, $locale, $draft));
     }
 
     public function previewAppearance(#[\SensitiveParameter] string $bearer, string $locale, MailAppearance $draft, MailAppearancePreview $preview): RenderedMail
     {
-        return $this->guard->writeForBearer($bearer, function (int $ownerId) use ($locale, $draft, $preview): RenderedMail {
-            $this->assertAppearanceLocale($ownerId, $locale);
-            if ($draft->isEmpty() && $locale !== 'en') {
-                $draft = $this->repository->appearance($ownerId, 'en')['value'] ?? $draft;
-            }
-            return $preview->render($draft, $locale);
-        });
+        return $this->guard->writeForBearer($bearer, fn (int $ownerId): RenderedMail =>
+            $this->renderAppearanceDraft($ownerId, $locale, $draft, $preview));
+    }
+
+    public function testTemplate(#[\SensitiveParameter] string $bearer, string $id, string $locale, MailCustomization $draft, AppMailTestSender $sender): void
+    {
+        $sender->send($bearer, $locale, fn (int $ownerId): RenderedMail =>
+            $this->renderTemplateDraft($ownerId, $id, $locale, $draft));
+    }
+
+    public function testAppearance(#[\SensitiveParameter] string $bearer, string $locale, MailAppearance $draft, MailAppearancePreview $preview, AppMailTestSender $sender): void
+    {
+        $sender->send($bearer, $locale, fn (int $ownerId): RenderedMail =>
+            $this->renderAppearanceDraft($ownerId, $locale, $draft, $preview));
+    }
+
+    private function renderTemplateDraft(int $ownerId, string $id, string $locale, MailCustomization $draft): RenderedMail
+    {
+        $this->catalog->getForOwner($ownerId, $id, $locale);
+        $appearance = $this->repository->appearance($ownerId, $locale)['value']
+            ?? ($locale !== 'en' ? $this->repository->appearance($ownerId, 'en')['value'] : null)
+            ?? new MailAppearance();
+
+        return $this->renderer->previewForContext(new MailRenderContext($id, $locale, $draft, $appearance));
+    }
+
+    private function renderAppearanceDraft(int $ownerId, string $locale, MailAppearance $draft, MailAppearancePreview $preview): RenderedMail
+    {
+        $this->assertAppearanceLocale($ownerId, $locale);
+        if ($draft->isEmpty() && $locale !== 'en') {
+            $draft = $this->repository->appearance($ownerId, 'en')['value'] ?? $draft;
+        }
+        return $preview->render($draft, $locale);
     }
 
     private function assertAppearanceLocale(int $ownerId, string $locale): void

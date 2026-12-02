@@ -34,7 +34,8 @@ final class AppMailTranslationContractTest extends TestCase
             'revision_conflict', 'invalid_sender', 'app_customization_disabled', 'app_custom_transport_disabled',
             'sender_address_required', 'sender_verification_rate_limited', 'sender_verification_delivery_failed',
             'sender_verification_configuration_invalid', 'sender_verification_invalid', 'missing_required_variable',
-            'invalid_html_element', 'sender_not_authorized', 'sender_domain_not_authorized'] as $code) {
+            'invalid_html_element', 'sender_not_authorized', 'sender_domain_not_authorized',
+            'test_recipient_unavailable', 'test_rate_limited', 'test_transport_failed', 'test_configuration_invalid'] as $code) {
             foreach ($dictionaries as $dictionary) {
                 self::assertNotEmpty($dictionary['errors'][$code]);
             }

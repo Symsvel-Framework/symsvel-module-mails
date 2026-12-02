@@ -352,9 +352,37 @@ final class AppMailWriteGuardTest extends TestCase
             new \SymSvel\Module\Mails\Mail\ConfiguredMailSender(new \SymSvel\Module\Mails\Mail\MailSender($mailer), $settings),
             new \Symfony\Component\Translation\Translator('en'),
         );
+        $settings->set('mails.sender_email', 'platform@example.test');
+        $settings->set('mails.sender_name', 'Platform');
+        $settings->set('mails.transport', 'mailpit');
+        $settings->set('mails.app_sender_domains', 'mailpit:example.test');
+        $settings->flush();
+        $testMailer = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
+        $deliveries = [];
+        $testMailer->expects(self::exactly(3))->method('send')->willReturnCallback(function ($message) use (&$deliveries, $db): void {
+            self::assertFalse($db->isTransactionActive());
+            self::assertSame('owner-two@example.test', $message->getTo()[0]->getAddress());
+            self::assertSame('platform@example.test', $message->getFrom()[0]->getAddress());
+            self::assertSame('mailpit', $message->getHeaders()->get('X-Transport')->getBodyAsString());
+            $deliveries[] = $message;
+        });
+        $mailbox = new class implements \SymSvel\Module\Mails\Mail\AppVerifiedMailbox {
+            public function verifiedAddress(int $ownerId): ?string { return $ownerId === 8 ? 'owner-two@example.test' : 'owner-one@example.test'; }
+        };
+        $testTranslator = new \Symfony\Component\Translation\Translator('en');
+        $testTranslator->addLoader('array', new \Symfony\Component\Translation\Loader\ArrayLoader());
+        $testTranslator->addResource('array', require dirname(__DIR__, 2).'/translations/mails.en.php', 'en', 'mails');
+        $testTranslator->addResource('array', require dirname(__DIR__, 2).'/translations/mails.fr.php', 'fr', 'mails');
+        $testSender = new \SymSvel\Module\Mails\Mail\AppMailTestSender(
+            $guard,
+            new \SymSvel\Module\Mails\Mail\AppMailPlatformSenderResolver($settings, new \SymSvel\Module\Mails\Mail\MailTransportCatalog(), $store, new \SymSvel\Module\Mails\Mail\AppMailSenderProof($verification, $mailbox)),
+            new \SymSvel\Module\Mails\Mail\MailSender($testMailer),
+            $limiter('app-test-account'), $limiter('app-test-platform'), $testTranslator, $mailbox,
+        );
         $controller = new \SymSvel\Module\Mails\Controller\AppMailsController(
             $facade, $verificationService, $restricted, $twig,
-            new \SymSvel\Module\Mails\Mail\MailAppearancePreview($restricted, $appearance, new \Symfony\Component\Translation\Translator('en')),
+            new \SymSvel\Module\Mails\Mail\MailAppearancePreview($restricted, $appearance, $testTranslator),
+            $testSender,
         );
         $request = static fn (string $method, ?string $token = null, ?array $payload = null) =>
             \Symfony\Component\HttpFoundation\Request::create('/api/mails', $method, [], [], [], [
@@ -403,9 +431,21 @@ final class AppMailWriteGuardTest extends TestCase
         $response = $controller->preview($request('POST', $a, ['subject' => 'Preview', 'html' => null, 'text' => null]), 'orders.confirmation', 'en');
         self::assertSame(200, $response->getStatusCode());
         self::assertSame('Preview', json_decode($response->getContent(), true)['data']['subject']);
+        $testDraft = ['subject' => 'Test draft', 'html' => null, 'text' => null];
+        self::assertSame(400, $controller->testSend($request('POST', $b, $testDraft + ['recipient' => 'victim@example.test']), 'orders.confirmation', 'en')->getStatusCode());
+        self::assertSame(403, $controller->testSend($request('POST', $a, $testDraft), 'orders.confirmation', 'en')->getStatusCode());
+        self::assertSame(404, $controller->testSend($request('POST', $b, $testDraft), 'courses.notice', 'en')->getStatusCode());
+        self::assertSame(202, $controller->testSend($request('POST', $b, $testDraft), 'orders.confirmation', 'en')->getStatusCode());
+        self::assertSame(202, $controller->testSendAppearance($request('POST', $b, $emptyAppearance), 'fr')->getStatusCode());
+        self::assertSame(202, $controller->testSend($request('POST', $b, $testDraft), 'orders.confirmation', 'en')->getStatusCode());
+        self::assertSame(429, $controller->testSend($request('POST', $b, $testDraft), 'orders.confirmation', 'en')->getStatusCode());
+        self::assertSame('[TEST] Test draft', $deliveries[0]->getSubject());
+        self::assertStringContainsString('#445566', $deliveries[1]->getHtmlBody());
+        self::assertSame('Two', $store->template(8, 'orders.confirmation', 'en')['value']->subject);
         $settings->set(AppMailCustomizationPolicy::CUSTOMIZATION_KEY, '0');
         $settings->flush();
         self::assertSame(403, $controller->list($request('GET', $a))->getStatusCode());
+        self::assertSame(403, $controller->testSend($request('POST', $b, $testDraft), 'orders.confirmation', 'en')->getStatusCode());
         $this->denied(fn () => $facade->sender('one'), 'app_customization_disabled');
         $this->denied(fn () => $facade->preview('one', 'orders.confirmation', 'en', $draft), 'app_customization_disabled');
         self::assertSame('Changed', $store->template(7, 'orders.confirmation', 'en')['value']->subject);

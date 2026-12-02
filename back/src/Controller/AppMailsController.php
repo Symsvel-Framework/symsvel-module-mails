@@ -33,6 +33,7 @@ final readonly class AppMailsController
         private MailCustomizationRenderer $restricted,
         private Environment $twig,
         private \SymSvel\Module\Mails\Mail\MailAppearancePreview $appearancePreview,
+        private \SymSvel\Module\Mails\Mail\AppMailTestSender $testSender,
     ) {}
 
     #[Route('/templates', name: 'list', methods: ['GET'])]
@@ -219,6 +220,28 @@ final readonly class AppMailsController
         });
     }
 
+    #[Route('/templates/{id}/{locale}/test-send', name: 'test_send', requirements: ['id' => '[a-z][a-z0-9_.-]+', 'locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['POST'])]
+    public function testSend(Request $request, string $id, string $locale): JsonResponse
+    {
+        return $this->run($request, function (string $bearer) use ($request, $id, $locale): JsonResponse {
+            $payload = MailJsonRequest::payload($request, self::TEMPLATE_FIELDS);
+            if ($payload instanceof JsonResponse) return $payload;
+            $this->preferences->testTemplate($bearer, $id, $locale, new MailCustomization(...$payload), $this->testSender);
+            return MailJsonRequest::reply(['status' => 'accepted'], 202);
+        });
+    }
+
+    #[Route('/appearance/{locale}/test-send', name: 'appearance_test_send', requirements: ['locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['POST'])]
+    public function testSendAppearance(Request $request, string $locale): JsonResponse
+    {
+        return $this->run($request, function (string $bearer) use ($request, $locale): JsonResponse {
+            $payload = MailJsonRequest::payload($request, self::APPEARANCE_FIELDS);
+            if ($payload instanceof JsonResponse) return $payload;
+            $this->preferences->testAppearance($bearer, $locale, new MailAppearance(...$payload), $this->appearancePreview, $this->testSender);
+            return MailJsonRequest::reply(['status' => 'accepted'], 202);
+        });
+    }
+
     /** @param callable(string): JsonResponse $operation */
     private function run(Request $request, callable $operation): JsonResponse
     {
@@ -235,7 +258,7 @@ final readonly class AppMailsController
             return MailJsonRequest::failure(409, 'revision_conflict');
         } catch (MailCustomizationViolation $e) {
             return MailJsonRequest::reply(['error' => self::violation($e)], in_array($e->reason, ['not_found', 'unknown_locale'], true) ? 404 : 422);
-        } catch (AppMailVerificationException $e) {
+        } catch (AppMailVerificationException|\SymSvel\Module\Mails\Mail\MailTestSendException $e) {
             return MailJsonRequest::failure($e->status, $e->reason);
         }
     }

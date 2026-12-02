@@ -37,7 +37,11 @@ export default {
     "sender_verification_invalid": "Invalid, expired or already used verification code.",
     "platform_sender_unconfigured": "The platform sender or transport is not configured.",
     "sender_not_authorized": "The sender address is not authorized.",
-    "sender_domain_not_authorized": "The sender domain is not authorized for this transport."
+    "sender_domain_not_authorized": "The sender domain is not authorized for this transport.",
+    "test_recipient_unavailable": "Your verified login address is unavailable.",
+    "test_rate_limited": "Test send limit reached. Try again later.",
+    "test_transport_failed": "The transport did not accept the test email.",
+    "test_configuration_invalid": "Check the sender and transport configuration."
   },
   "sender": "Sender",
   "senderIntro": "Customize the identity used for eligible transactional emails. A verified mailbox is not necessarily authorized by the delivery service.",

@@ -37,7 +37,11 @@ export default {
     "sender_verification_invalid": "Code de vérification invalide, expiré ou déjà utilisé.",
     "platform_sender_unconfigured": "L’expéditeur ou le transport de la plateforme n’est pas configuré.",
     "sender_not_authorized": "L’adresse expéditrice n’est pas autorisée.",
-    "sender_domain_not_authorized": "Le domaine expéditeur n’est pas autorisé pour ce transport."
+    "sender_domain_not_authorized": "Le domaine expéditeur n’est pas autorisé pour ce transport.",
+    "test_recipient_unavailable": "Votre adresse de connexion vérifiée est indisponible.",
+    "test_rate_limited": "Limite d’envoi de tests atteinte. Réessayez plus tard.",
+    "test_transport_failed": "Le transport n’a pas accepté l’e-mail de test.",
+    "test_configuration_invalid": "Vérifiez la configuration de l’expéditeur et du transport."
   },
   "sender": "Expéditeur",
   "senderIntro": "Personnalisez l’identité utilisée pour les e-mails transactionnels éligibles. Une adresse vérifiée n’est pas nécessairement autorisée par le service d’envoi.",

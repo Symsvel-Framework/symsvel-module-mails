@@ -43,6 +43,12 @@ final class MailsBundle extends AbstractBundle
                 'mails_sender_verify_platform' => [
                     'policy' => 'sliding_window', 'limit' => 100, 'interval' => '1 hour', 'lock_factory' => 'lock.factory',
                 ],
+                'mails_app_test_account' => [
+                    'policy' => 'sliding_window', 'limit' => 3, 'interval' => '1 minute', 'lock_factory' => 'lock.factory',
+                ],
+                'mails_app_test_platform' => [
+                    'policy' => 'sliding_window', 'limit' => 100, 'interval' => '1 hour', 'lock_factory' => 'lock.factory',
+                ],
                 'mails_test_send' => [
                     'policy' => 'sliding_window',
                     'limit' => 3,
@@ -77,6 +83,9 @@ final class MailsBundle extends AbstractBundle
             ->setArgument('$accountLimiter', new Reference('limiter.mails_sender_verify_account'))
             ->setArgument('$addressLimiter', new Reference('limiter.mails_sender_verify_address'))
             ->setArgument('$platformLimiter', new Reference('limiter.mails_sender_verify_platform'));
+        $builder->register(\SymSvel\Module\Mails\Mail\AppMailTestSender::class)->setAutowired(true)
+            ->setArgument('$accountLimiter', new Reference('limiter.mails_app_test_account'))
+            ->setArgument('$platformLimiter', new Reference('limiter.mails_app_test_platform'));
         $builder->register(MailTestSender::class)->setAutowired(true)
             ->setArgument('$providers', new TaggedIteratorArgument('symsvel.mails.test_recipient_provider'))
             ->setArgument('$limiter', new Reference('limiter.mails_test_send'));
