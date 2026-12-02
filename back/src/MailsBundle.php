@@ -14,11 +14,32 @@ use SymSvel\Module\Mails\Mail\MailSender;
 use SymSvel\Module\Mails\Mail\ConfiguredMailSender;
 use SymSvel\Module\Mails\Mail\MailTransportCatalog;
 use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
+use SymSvel\Module\Mails\Mail\MailCustomizationRepositoryInterface;
+use SymSvel\Module\Mails\Repository\DoctrineMailCustomizationRepository;
 
 final class MailsBundle extends AbstractBundle
 {
+    public function prependExtension(ContainerConfigurator $container, ContainerBuilder $builder): void
+    {
+        $container->extension('doctrine', [
+            'orm' => [
+                'mappings' => [
+                    'SymSvelMails' => [
+                        'type' => 'attribute',
+                        'is_bundle' => false,
+                        'dir' => __DIR__.'/Entity',
+                        'prefix' => 'SymSvel\\Module\\Mails\\Entity',
+                        'alias' => 'SymSvelMails',
+                    ],
+                ],
+            ],
+        ]);
+    }
+
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
+        $builder->register(DoctrineMailCustomizationRepository::class)->setAutowired(true);
+        $builder->setAlias(MailCustomizationRepositoryInterface::class, DoctrineMailCustomizationRepository::class);
         $builder->register(MailTransportCatalog::class, MailTransportCatalog::class)
             ->setArgument('$providers', new TaggedIteratorArgument('symsvel.mails.transport_provider'));
         $builder->register(MailsSettingDefinitionProvider::class, MailsSettingDefinitionProvider::class)

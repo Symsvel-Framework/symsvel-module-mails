@@ -40,5 +40,5 @@ jobs:
           composer install --no-interaction --prefer-dist --no-progress
           composer audit --locked
       - name: Lint PHP sources and tests
-        run: find back/src back/tests -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l
+        run: find back/src back/tests Migration -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l
       - run: composer qa

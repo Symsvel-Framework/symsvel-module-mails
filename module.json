@@ -4,7 +4,9 @@
     "dependencies": {
         "settings": "*"
     },
-    "tables": [],
+    "tables": [
+        "symsvel_mails_customizations"
+    ],
     "components": {
         "back": "back",
         "bo": "bo"
