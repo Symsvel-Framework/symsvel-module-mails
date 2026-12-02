@@ -43,7 +43,9 @@ export default {
     "test_transport_failed": "Le transport n’a pas accepté l’e-mail de test.",
     "test_configuration_invalid": "Vérifiez la configuration de l’expéditeur et du transport.",
     "invalid_smtp_configuration": "Configuration SMTP invalide.",
-    "smtp_configuration_unreadable": "Configuration SMTP illisible. Réinitialisez-la avant de la recréer."
+    "smtp_configuration_unreadable": "Configuration SMTP illisible. Réinitialisez-la avant de la recréer.",
+    "smtp_dns_failed": "Impossible de résoudre le serveur SMTP.",
+    "smtp_destination_denied": "Destination SMTP non autorisée."
   },
   "sender": "Expéditeur",
   "senderIntro": "Personnalisez l’identité utilisée pour les e-mails transactionnels éligibles. Une adresse vérifiée n’est pas nécessairement autorisée par le service d’envoi.",
