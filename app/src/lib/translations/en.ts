@@ -41,7 +41,9 @@ export default {
     "test_recipient_unavailable": "Your verified login address is unavailable.",
     "test_rate_limited": "Test send limit reached. Try again later.",
     "test_transport_failed": "The transport did not accept the test email.",
-    "test_configuration_invalid": "Check the sender and transport configuration."
+    "test_configuration_invalid": "Check the sender and transport configuration.",
+    "invalid_smtp_configuration": "Invalid SMTP configuration.",
+    "smtp_configuration_unreadable": "SMTP configuration cannot be read. Reset it before recreating it."
   },
   "sender": "Sender",
   "senderIntro": "Customize the identity used for eligible transactional emails. A verified mailbox is not necessarily authorized by the delivery service.",

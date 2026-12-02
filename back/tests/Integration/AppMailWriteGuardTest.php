@@ -45,6 +45,8 @@ final class AppMailWriteGuardTest extends TestCase
         (new \DoctrineMigrations\Version20261202104500($db, new NullLogger()))->up($schema);
         require_once dirname(__DIR__, 3).'/Migration/Version20261202113000.php';
         (new \DoctrineMigrations\Version20261202113000($db, new NullLogger()))->up($schema);
+        require_once dirname(__DIR__, 3).'/Migration/Version20261202162000.php';
+        (new \DoctrineMigrations\Version20261202162000($db, new NullLogger()))->up($schema);
         foreach ($schema->toSql($db->getDatabasePlatform()) as $sql) {
             $db->executeStatement($sql);
         }
@@ -449,6 +451,61 @@ final class AppMailWriteGuardTest extends TestCase
         $this->denied(fn () => $facade->sender('one'), 'app_customization_disabled');
         $this->denied(fn () => $facade->preview('one', 'orders.confirmation', 'en', $draft), 'app_customization_disabled');
         self::assertSame('Changed', $store->template(7, 'orders.confirmation', 'en')['value']->subject);
+    }
+
+    public function testIndividualSmtpDraftIsEncryptedOwnerBoundAndRequiresBothFlags(): void
+    {
+        [$db, $settings, $account] = $this->fixture();
+        // Reuse the native Settings cipher; this fixture obtains the same ORM
+        // connection without accessing the Settings object's private properties.
+        $config = ORMSetup::createAttributeMetadataConfiguration([dirname(__DIR__, 2).'/src/Entity'], true);
+        $config->enableNativeLazyObjects(true);
+        $em = new EntityManager($db, $config);
+        $cipher = new SettingSecretCipher('unit-test-secret');
+        $repository = new \SymSvel\Module\Mails\Repository\AppMailTransportRepository($em, $cipher);
+        $identity = new class implements \SymSvel\Module\Mails\Mail\AppMailBearerIdentity {
+            public function resolve(string $rawBearer): ?int { return match ($rawBearer) { 'one' => 7, 'two' => 8, default => null }; }
+            public function lockActive(int $ownerId): bool { return in_array($ownerId, [7, 8], true); }
+        };
+        $guard = new AppMailWriteGuard($db, $settings, [$identity]);
+        $service = new \SymSvel\Module\Mails\Mail\AppMailTransportPreferences($guard, $repository);
+        $draft = new \SymSvel\Module\Mails\Mail\AppSmtpConfiguration('SMTP.EXAMPLE.COM', 587, 'owner-login', 'secret-test-password');
+        $this->denied(fn () => $service->replace('one', null, $draft), 'app_customization_disabled');
+        $settings->set(AppMailCustomizationPolicy::CUSTOMIZATION_KEY, '1');
+        $settings->flush();
+        $this->denied(fn () => $service->replace('one', null, $draft), 'app_custom_transport_disabled');
+        $settings->set(AppMailCustomizationPolicy::TRANSPORT_KEY, '1');
+        $settings->flush();
+        $service->replace('one', null, $draft);
+        self::assertSame(['host' => 'smtp.example.com', 'port' => 587, 'username' => 'owner-login', 'hasPassword' => true], $service->read('one')['configuration']);
+        self::assertNull($service->read('two')['configuration']);
+        $revision = $service->read('one')['revision'];
+        $ciphertext = $db->fetchOne('SELECT configuration FROM symsvel_mails_app_transports WHERE owner_id = 7');
+        self::assertStringNotContainsString('secret-test-password', $ciphertext);
+        self::assertStringNotContainsString('owner-login', $ciphertext);
+        self::assertStringNotContainsString('secret-test-password', json_encode($service->read('one'), JSON_THROW_ON_ERROR));
+        self::assertSame('secret-test-password', $repository->configuration(7)['value']->password());
+        try {
+            $service->replace('one', null, $draft);
+            self::fail('Expected stale revision rejection.');
+        } catch (MailRevisionConflict) {}
+        $service->replace('two', null, $draft);
+        self::assertNotSame($ciphertext, $db->fetchOne('SELECT configuration FROM symsvel_mails_app_transports WHERE owner_id = 8'));
+        $db->update('symsvel_mails_app_transports', ['configuration' => $ciphertext], ['owner_id' => 8]);
+        try {
+            $service->read('two');
+            self::fail('Copied ciphertext must fail closed.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('smtp_configuration_unreadable', $e->getMessage());
+        }
+        $settings->set(AppMailCustomizationPolicy::TRANSPORT_KEY, '0');
+        $settings->flush();
+        $this->denied(fn () => $service->read('one'), 'app_custom_transport_disabled');
+        self::assertSame($ciphertext, $db->fetchOne('SELECT configuration FROM symsvel_mails_app_transports WHERE owner_id = 7'));
+        $settings->set(AppMailCustomizationPolicy::TRANSPORT_KEY, '1');
+        $settings->flush();
+        $service->replace('one', $revision, null);
+        self::assertNull($service->read('one')['configuration']);
     }
 
     private function denied(callable $operation, string $reason): void

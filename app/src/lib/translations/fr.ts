@@ -41,7 +41,9 @@ export default {
     "test_recipient_unavailable": "Votre adresse de connexion vérifiée est indisponible.",
     "test_rate_limited": "Limite d’envoi de tests atteinte. Réessayez plus tard.",
     "test_transport_failed": "Le transport n’a pas accepté l’e-mail de test.",
-    "test_configuration_invalid": "Vérifiez la configuration de l’expéditeur et du transport."
+    "test_configuration_invalid": "Vérifiez la configuration de l’expéditeur et du transport.",
+    "invalid_smtp_configuration": "Configuration SMTP invalide.",
+    "smtp_configuration_unreadable": "Configuration SMTP illisible. Réinitialisez-la avant de la recréer."
   },
   "sender": "Expéditeur",
   "senderIntro": "Personnalisez l’identité utilisée pour les e-mails transactionnels éligibles. Une adresse vérifiée n’est pas nécessairement autorisée par le service d’envoi.",

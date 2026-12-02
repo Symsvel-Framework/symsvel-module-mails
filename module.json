@@ -10,7 +10,8 @@
         "symsvel_mails_appearance",
         "symsvel_mails_app_customizations",
         "symsvel_mails_app_appearance",
-        "symsvel_mails_app_senders"
+        "symsvel_mails_app_senders",
+        "symsvel_mails_app_transports"
     ],
     "components": {
         "back": "back",

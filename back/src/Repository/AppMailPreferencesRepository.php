@@ -21,6 +21,7 @@ final readonly class AppMailPreferencesRepository
     private const TEMPLATES = 'symsvel_mails_app_customizations';
     private const APPEARANCE = 'symsvel_mails_app_appearance';
     private const SENDERS = 'symsvel_mails_app_senders';
+    private const TRANSPORTS = 'symsvel_mails_app_transports';
 
     public function __construct(private EntityManagerInterface $entityManager) {}
 
@@ -94,7 +95,7 @@ final readonly class AppMailPreferencesRepository
         if (!$connection->isTransactionActive()) {
             throw new \LogicException('Owner cleanup requires the account lifecycle transaction.');
         }
-        foreach ([self::TEMPLATES, self::APPEARANCE, self::SENDERS] as $table) {
+        foreach ([self::TEMPLATES, self::APPEARANCE, self::SENDERS, self::TRANSPORTS] as $table) {
             $connection->delete($table, $key);
         }
     }

@@ -45,6 +45,8 @@ final class NativeAppMailBridgeTest extends TestCase
         (new \DoctrineMigrations\Version20261202104500($db, new NullLogger()))->up($schema);
         require_once dirname(__DIR__, 3).'/Migration/Version20261202113000.php';
         (new \DoctrineMigrations\Version20261202113000($db, new NullLogger()))->up($schema);
+        require_once dirname(__DIR__, 3).'/Migration/Version20261202162000.php';
+        (new \DoctrineMigrations\Version20261202162000($db, new NullLogger()))->up($schema);
         foreach ($schema->toSql($db->getDatabasePlatform()) as $sql) $db->executeStatement($sql);
 
         return $em;
@@ -95,11 +97,13 @@ final class NativeAppMailBridgeTest extends TestCase
         $em = $this->entityManager();
         $db = $em->getConnection();
         $repo = new AppMailPreferencesRepository($em);
+        $transport = new \SymSvel\Module\Mails\Repository\AppMailTransportRepository($em, new \SymSvel\Module\Settings\Service\SettingSecretCipher('native-test-secret'));
         $contributor = new GdprMailErasureContributor($repo);
         $registry = new AccountErasureContributorRegistry($db, [$contributor]);
         self::assertSame('mails', $contributor->moduleId());
         foreach ([7, 8, 9] as $id) {
-            $db->transactional(function () use ($repo, $id): void {
+            $db->transactional(function () use ($repo, $transport, $id): void {
+                $transport->replace($id, null, new \SymSvel\Module\Mails\Mail\AppSmtpConfiguration('smtp.example.com', 465, 'login', 'password'));
                 $repo->replaceSender($id, null, new AppMailSenderDraft('owner'.$id.'@example.test'));
                 $repo->replaceAppearance($id, 'en', null, new MailAppearance(accentColor: '#112233'));
                 $repo->replaceTemplate($id, 'orders.confirmation', 'en', null, new MailCustomization('Subject'));
@@ -110,14 +114,17 @@ final class NativeAppMailBridgeTest extends TestCase
         $registry->treat(7, PurgePolicy::ANONYMIZE, $now);
         $db->rollBack();
         self::assertNotNull($repo->sender(7)['value']);
+        self::assertNotNull($transport->configuration(7)['value']);
         $db->transactional(fn () => $registry->treat(7, PurgePolicy::ANONYMIZE, $now));
         $db->transactional(fn () => $registry->treat(8, PurgePolicy::DELETE, $now));
         foreach ([7, 8] as $id) {
             self::assertNull($repo->sender($id)['value']);
+            self::assertNull($transport->configuration($id)['value']);
             self::assertNull($repo->appearance($id, 'en')['value']);
             self::assertNull($repo->template($id, 'orders.confirmation', 'en')['value']);
         }
         self::assertNotNull($repo->sender(9)['value']);
+        self::assertNotNull($transport->configuration(9)['value']);
         self::assertNotNull($repo->appearance(9, 'en')['value']);
         self::assertNotNull($repo->template(9, 'orders.confirmation', 'en')['value']);
     }

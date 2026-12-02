@@ -43,9 +43,11 @@ final class AppMailPreferencesPersistenceTest extends TestCase
             $migration->up($schema);
             require_once dirname(__DIR__, 3).'/Migration/Version20261202113000.php';
             (new \DoctrineMigrations\Version20261202113000($a, new NullLogger()))->up($schema);
+            require_once dirname(__DIR__, 3).'/Migration/Version20261202162000.php';
+            (new \DoctrineMigrations\Version20261202162000($a, new NullLogger()))->up($schema);
             $mapped = (new SchemaTool($emA))->getSchemaFromMetadata(array_map(
                 fn (string $class) => $emA->getClassMetadata($class),
-                [AppMailCustomizationRecord::class, AppMailAppearanceRecord::class, AppMailSenderRecord::class],
+                [AppMailCustomizationRecord::class, AppMailAppearanceRecord::class, AppMailSenderRecord::class, \SymSvel\Module\Mails\Entity\AppMailTransportRecord::class],
             ));
             foreach ($schema->getTables() as $table) {
                 $orm = $mapped->getTable($table->getName());
@@ -116,6 +118,7 @@ final class AppMailPreferencesPersistenceTest extends TestCase
                 self::assertSame(0, (int) $b->fetchOne('SELECT COUNT(*) FROM '.$table.' WHERE owner_id = 1'));
                 self::assertSame(1, (int) $b->fetchOne('SELECT COUNT(*) FROM '.$table.' WHERE owner_id = 2'));
             }
+            (new \DoctrineMigrations\Version20261202162000($a, new NullLogger()))->down($schema);
             $migration->down($schema);
             self::assertSame([], $schema->getTables());
         } finally {
