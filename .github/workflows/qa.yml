@@ -63,10 +63,10 @@ jobs:
         run: |
           mkdir -p assembled-bo/src/lib/modules/mails/routes/mails
           mkdir -p assembled-bo/src/routes/mails assembled-bo/src/lib/translations/mails
-          cp bo/src/lib/modules/mails/*.ts assembled-bo/src/lib/modules/mails/
+          cp bo/src/lib/modules/mails/*.ts bo/src/lib/modules/mails/*.svelte assembled-bo/src/lib/modules/mails/
           cp bo/src/lib/translations/*.ts assembled-bo/src/lib/translations/mails/
           cp bo/src/routes/mails/+page.svelte assembled-bo/src/lib/modules/mails/routes/mails/+page.svelte
-          cp bo/tests/presentation.test.ts assembled-bo/src/lib/modules/mails/
+          cp bo/tests/presentation.test.ts bo/tests/visual-editor.svelte.test.ts assembled-bo/src/lib/modules/mails/
           cat > assembled-bo/src/routes/mails/+page.svelte <<'ROUTE'
           <script lang="ts">
             import ModulePage from '#lib/modules/mails/routes/mails/+page.svelte';

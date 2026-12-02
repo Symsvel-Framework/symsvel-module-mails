@@ -94,5 +94,10 @@ export default {
   "linkUrl": "URL ou variable URL",
   "asButton": "Afficher comme bouton",
   "insertLink": "Insérer le lien",
-  "insertButton": "Insérer comme bouton"
+  "insertButton": "Insérer comme bouton",
+  "visualMode": "Édition visuelle",
+  "sourceMode": "Éditer la source HTML",
+  "visualUnavailable": "Ce contenu ne peut pas être représenté dans l’éditeur visuel. Utilisez le mode source ; aucun contenu n’a été modifié.",
+  "visualRejected": "Format non autorisé : le dernier contenu valide a été conservé.",
+  "visualSelection": "Sélectionnez un texte simple dans le même bloc, ou utilisez le mode source."
 } as const;

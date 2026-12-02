@@ -6,6 +6,7 @@
   import Button from '../../../../components/Button.svelte';
   import Alert from '../../../../components/Alert.svelte';
   import Dropdown from '../../../../components/Dropdown.svelte';
+  import VisualMailEditor from '../../VisualMailEditor.svelte';
   import { ApiError } from '../../../../api/client';
   import { boApi } from '../../../../api/session';
   import { uiLanguage } from '../../../../api/locales';
@@ -32,6 +33,8 @@
   let linkUrl = $state('');
   let linkAsButton = $state(false);
   let linkEditor = $state(false);
+  let sourceMode = $state(false);
+  let visualEditor = $state<ReturnType<typeof VisualMailEditor>>();
   let subjectInput = $state<HTMLInputElement>();
   let htmlInput = $state<HTMLTextAreaElement>();
   let textInput = $state<HTMLTextAreaElement>();
@@ -73,6 +76,7 @@
     linkUrl = '';
     linkAsButton = false;
     linkEditor = false;
+    sourceMode = false;
     draft = contentDraft(null);
     appearanceValue = appearanceDraft(null);
     if (!locale || (mode === 'templates' && !selected)) return;
@@ -127,6 +131,10 @@
   }
   async function insert(value: string, part: Part = target): Promise<void> {
     if (!mayEdit || busy || !detail || draft[part] === null) return;
+    if (part === 'html' && !sourceMode) {
+      if (!visualEditor?.insertMarkup(value)) error = t('visualSelection');
+      return;
+    }
     const input = part === 'subject' ? subjectInput : part === 'html' ? htmlInput : textInput;
     const source = draft[part] ?? '';
     const start = input?.selectionStart ?? source.length;
@@ -147,7 +155,12 @@
     linkEditor = false;
   }
   async function convertLink(asButton: boolean): Promise<void> {
-    if (!mayEdit || busy || draft.html === null || !htmlInput) return;
+    if (!mayEdit || busy || draft.html === null) return;
+    if (!sourceMode) {
+      error = visualEditor?.convertLink(asButton) ? '' : t('selectLink');
+      return;
+    }
+    if (!htmlInput) return;
     const found = linkAtSelection(draft.html, htmlInput.selectionStart, htmlInput.selectionEnd);
     if (!found) {
       error = t('selectLink');
@@ -161,6 +174,10 @@
     htmlInput.setSelectionRange(found.start, found.start + next.length);
   }
   function addFormat(tag: 'p' | 'strong' | 'em' | 'u' | 'ul' | 'ol'): void {
+    if (!sourceMode) {
+      error = visualEditor?.format(tag) ? '' : t('visualSelection');
+      return;
+    }
     const source = draft.html ?? '';
     const start = htmlInput?.selectionStart ?? source.length;
     const end = htmlInput?.selectionEnd ?? start;
@@ -228,6 +245,7 @@
                 {:else if part === 'html'}
                   {#if mayEdit && draft.html !== null}
                     <div class="toolbar">
+                      <Button variant="secondary" onclick={() => { sourceMode = !sourceMode; error = ''; }} disabled={busy}>{sourceMode ? t('visualMode') : t('sourceMode')}</Button>
                       <Button variant="secondary" onclick={() => addFormat('p')} disabled={busy}>{t('formatParagraph')}</Button>
                       <Button variant="secondary" onclick={() => addFormat('strong')} disabled={busy}>{t('formatBold')}</Button>
                       <Button variant="secondary" onclick={() => addFormat('em')} disabled={busy}>{t('formatItalic')}</Button>
@@ -249,7 +267,11 @@
                       </div>
                     {/if}
                   {/if}
-                  <textarea id="mail-html" rows="10" bind:this={htmlInput} value={draft.html ?? detail.native.html} oninput={event => draft.html = event.currentTarget.value} onfocus={() => target = 'html'} readonly={!mayEdit || draft.html === null || busy}></textarea>
+                  {#if mayEdit && draft.html !== null && !sourceMode}
+                    <VisualMailEditor bind:this={visualEditor} source={draft.html} {language} disabled={busy} onChange={value => draft.html = value} onFocus={() => target = 'html'}/>
+                  {:else}
+                    <textarea id="mail-html" rows="10" bind:this={htmlInput} value={draft.html ?? detail.native.html} oninput={event => draft.html = event.currentTarget.value} onfocus={() => target = 'html'} readonly={!mayEdit || draft.html === null || busy}></textarea>
+                  {/if}
                 {:else}
                   <textarea id="mail-text" rows="8" bind:this={textInput} value={draft.text ?? detail.native.text} oninput={event => draft.text = event.currentTarget.value} onfocus={() => target = 'text'} readonly={!mayEdit || draft.text === null || busy}></textarea>
                 {/if}

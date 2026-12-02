@@ -7,3 +7,7 @@ Global appearance requires mails.appearance:edit to change the header/footer, HT
 ### Action links and buttons
 
 In the HTML body, add a link with its label and URL (or URL variable), then choose regular link or button. Place the cursor inside an existing link to convert it. Buttons automatically use the global accent color with no individual styling controls. Retain required links in the plain-text version.
+
+### Visual editing
+
+The HTML body offers lightweight visual and source modes. Select text to format, or position the cursor to insert a variable or link. Paste retains plain text only; external styles are not imported. Unsupported content remains intact and can be inspected/edited in source mode. The server preview will display the actual button color.

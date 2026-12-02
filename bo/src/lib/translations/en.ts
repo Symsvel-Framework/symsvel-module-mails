@@ -94,5 +94,10 @@ export default {
   "linkUrl": "URL or URL variable",
   "asButton": "Display as button",
   "insertLink": "Insert link",
-  "insertButton": "Insert as button"
+  "insertButton": "Insert as button",
+  "visualMode": "Visual editor",
+  "sourceMode": "Edit HTML source",
+  "visualUnavailable": "This content cannot be represented in the visual editor. Use source mode; no content has been changed.",
+  "visualRejected": "Unsupported formatting: the last valid content was preserved.",
+  "visualSelection": "Select simple text within one block, or use source mode."
 } as const;

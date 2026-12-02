@@ -49,3 +49,7 @@ L'espace Apparence globale, modifiable via mails.appearance:edit, configure head
 ### Liens et boutons d'action
 
 Dans le corps HTML, ajoutez un lien en renseignant son libellé et son URL (ou variable URL) puis choisissez son affichage classique ou bouton. Placez le curseur dans un lien existant pour le convertir. Le bouton reprend automatiquement la couleur d'accent globale et ne possède aucun réglage de style individuel. Conservez les liens obligatoires dans la version texte brut.
+
+### Édition visuelle
+
+Le corps HTML dispose d'un mode visuel léger et d'un mode source. Sélectionnez le texte à mettre en forme, ou placez le curseur pour insérer une variable ou un lien. Le collage conserve uniquement le texte ; les styles externes ne sont pas importés. Les contenus non compatibles restent intacts et peuvent être consultés/modifiés en mode source. La couleur réelle des boutons sera visible dans l'aperçu serveur.
