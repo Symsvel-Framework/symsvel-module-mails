@@ -22,6 +22,8 @@ use SymSvel\Module\Mails\Mail\MailAppearanceRepositoryInterface;
 use SymSvel\Module\Mails\Mail\MailAppearanceRenderer;
 use SymSvel\Module\Mails\Mail\MailAppearanceManager;
 use SymSvel\Module\Mails\Repository\DoctrineMailAppearanceRepository;
+use SymSvel\Module\Mails\Controller\BoMailsController;
+use SymSvel\Module\Mails\Permission\MailsPermissionProvider;
 
 final class MailsBundle extends AbstractBundle
 {
@@ -44,6 +46,8 @@ final class MailsBundle extends AbstractBundle
 
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
+        $builder->register(MailsPermissionProvider::class)->addTag('symsvel.acls.permission_provider');
+        $builder->register(BoMailsController::class)->setAutowired(true)->addTag('controller.service_arguments');
         $builder->register(MailCustomizationRenderer::class);
         $builder->register(DoctrineMailAppearanceRepository::class)->setAutowired(true);
         $builder->setAlias(MailAppearanceRepositoryInterface::class, DoctrineMailAppearanceRepository::class);

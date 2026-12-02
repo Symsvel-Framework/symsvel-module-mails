@@ -1,0 +1,301 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SymSvel\Module\Mails\Controller;
+
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Attribute\Route;
+use SymSvel\Module\Acls\Access\BoAccessGate;
+use SymSvel\Module\Mails\Mail\MailAppearance;
+use SymSvel\Module\Mails\Mail\MailAppearanceManager;
+use SymSvel\Module\Mails\Mail\MailAppearanceRenderer;
+use SymSvel\Module\Mails\Mail\MailAppearanceRepositoryInterface;
+use SymSvel\Module\Mails\Mail\MailCustomization;
+use SymSvel\Module\Mails\Mail\MailCustomizationManager;
+use SymSvel\Module\Mails\Mail\MailCustomizationRenderer;
+use SymSvel\Module\Mails\Mail\MailCustomizationRepositoryInterface;
+use SymSvel\Module\Mails\Mail\MailCustomizationViolation;
+use SymSvel\Module\Mails\Mail\MailTemplate;
+use SymSvel\Module\Mails\Mail\MailTemplateRegistry;
+use SymSvel\Module\Mails\Permission\MailsPermissionProvider;
+use Twig\Environment;
+
+#[Route('/apibo/mails', name: 'symsvel_mails_bo_', format: 'json')]
+final readonly class BoMailsController
+{
+    private const TEMPLATE_FIELDS = ['subject', 'html', 'text'];
+    private const APPEARANCE_FIELDS = ['headerHtml', 'headerText', 'footerHtml', 'footerText', 'logoUrl', 'logoAlt', 'accentColor', 'backgroundColor'];
+
+    public function __construct(
+        private BoAccessGate $access,
+        private MailTemplateRegistry $registry,
+        private MailCustomizationRepositoryInterface $customizations,
+        private MailCustomizationManager $customizationManager,
+        private MailCustomizationRenderer $customizationRenderer,
+        private MailAppearanceRepositoryInterface $appearances,
+        private MailAppearanceManager $appearanceManager,
+        private MailAppearanceRenderer $appearanceRenderer,
+        private Environment $twig,
+    ) {}
+
+    #[Route('/templates', name: 'list', methods: ['GET'])]
+    public function list(Request $request): JsonResponse
+    {
+        if ($denied = $this->authorize($request, 'list')) {
+            return $denied;
+        }
+        $permissions = ['list' => true];
+        foreach (MailsPermissionProvider::ACTIONS as $action) {
+            if ($action !== 'list') {
+                $permissions[$action] = $this->access->check($request, 'mails', $action)->allowed();
+            }
+        }
+        $data = array_map(static fn (MailTemplate $template): array => [
+            'id' => $template->id,
+            'locales' => array_keys($template->locales),
+            'editable' => $template->isCustomizable(),
+            'variables' => $template->variables,
+        ], $this->registry->all());
+
+        return self::reply(['data' => $data, 'appearanceLocales' => $this->appearanceLocales(), 'permissions' => $permissions]);
+    }
+
+    #[Route('/templates/{id}/{locale}', name: 'show', requirements: ['id' => '[a-z][a-z0-9_.-]+', 'locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['GET'])]
+    public function show(Request $request, string $id, string $locale): JsonResponse
+    {
+        if ($denied = $this->authorize($request, 'list')) {
+            return $denied;
+        }
+        $template = $this->template($id, $locale);
+        if ($template === null) {
+            return self::failure(404, 'not_found');
+        }
+        $stored = $this->customizations->find($id, $locale);
+        $native = [];
+        foreach ($template->locales[$locale] as $part => $path) {
+            $native[$part] = $this->twig->getLoader()->getSourceContext($path)->getCode();
+        }
+        $variables = [];
+        foreach ($template->variables as $name) {
+            $variables[$name] = ['name' => $name, 'descriptionKey' => null, 'requiredIn' => [], 'kind' => null];
+        }
+        foreach ($template->customizationVariables ?? [] as $definition) {
+            $variables[$definition->name] = get_object_vars($definition);
+        }
+        $violation = null;
+        if ($stored !== null) {
+            try {
+                $this->customizationRenderer->validate($template, $stored);
+            } catch (MailCustomizationViolation $e) {
+                $violation = self::violationData($e);
+            }
+        }
+
+        return self::reply(['data' => [
+            'id' => $id,
+            'locale' => $locale,
+            'editable' => $template->isCustomizable(),
+            'variables' => array_values($variables),
+            'native' => $native,
+            'customization' => $stored === null ? null : get_object_vars($stored),
+            'violation' => $violation,
+        ]]);
+    }
+
+    #[Route('/templates/{id}/{locale}', name: 'update', requirements: ['id' => '[a-z][a-z0-9_.-]+', 'locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['PUT'])]
+    public function update(Request $request, string $id, string $locale): JsonResponse
+    {
+        if ($denied = $this->authorize($request, 'templates:edit')) {
+            return $denied;
+        }
+        $template = $this->template($id, $locale);
+        if ($template === null) {
+            return self::failure(404, 'not_found');
+        }
+        if (!$template->isCustomizable()) {
+            return self::failure(409, 'template_not_editable');
+        }
+        $payload = self::payload($request, self::TEMPLATE_FIELDS);
+        if ($payload instanceof JsonResponse) {
+            return $payload;
+        }
+        // Null can restore any individual part; all-null is a reset operation.
+        if (in_array(null, $payload, true) && ($denied = $this->authorize($request, 'templates:reset'))) {
+            // Only require reset rights when a non-null existing override is actually removed.
+            $current = $this->customizations->find($id, $locale);
+            foreach (self::TEMPLATE_FIELDS as $field) {
+                if ($payload[$field] === null && $current?->{$field} !== null) {
+                    return $denied;
+                }
+            }
+        }
+        try {
+            $this->customizationManager->save($id, $locale, new MailCustomization(...$payload));
+        } catch (MailCustomizationViolation $e) {
+            return self::reply(['error' => self::violationData($e)], 422);
+        }
+
+        return self::reply(['status' => 'updated']);
+    }
+
+    #[Route('/templates/{id}/{locale}', name: 'reset', requirements: ['id' => '[a-z][a-z0-9_.-]+', 'locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['DELETE'])]
+    public function reset(Request $request, string $id, string $locale): JsonResponse
+    {
+        if ($denied = $this->authorize($request, 'templates:reset')) {
+            return $denied;
+        }
+        if ($this->template($id, $locale) === null) {
+            return self::failure(404, 'not_found');
+        }
+        $this->customizationManager->reset($id, $locale);
+
+        return self::reply(['status' => 'reset']);
+    }
+
+    #[Route('/appearance/{locale}', name: 'appearance_show', requirements: ['locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['GET'])]
+    public function showAppearance(Request $request, string $locale): JsonResponse
+    {
+        if ($denied = $this->authorize($request, 'list')) {
+            return $denied;
+        }
+        if (!in_array($locale, $this->appearanceLocales(), true)) {
+            return self::failure(404, 'not_found');
+        }
+        $stored = $this->appearances->find($locale);
+        $effective = $stored ?? ($locale === 'en' ? null : $this->appearances->find('en'));
+        $violation = null;
+        if ($effective !== null) {
+            try {
+                $this->appearanceRenderer->validate($effective);
+            } catch (MailCustomizationViolation $e) {
+                $violation = self::violationData($e);
+            }
+        }
+
+        return self::reply(['data' => [
+            'locale' => $locale,
+            'customization' => $stored === null ? null : get_object_vars($stored),
+            'effective' => $effective === null ? null : get_object_vars($effective),
+            'inherited' => $stored === null && $effective !== null,
+            'violation' => $violation,
+        ]]);
+    }
+
+    #[Route('/appearance/{locale}', name: 'appearance_update', requirements: ['locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['PUT'])]
+    public function updateAppearance(Request $request, string $locale): JsonResponse
+    {
+        if ($denied = $this->authorize($request, 'appearance:edit')) {
+            return $denied;
+        }
+        if (!in_array($locale, $this->appearanceLocales(), true)) {
+            return self::failure(404, 'not_found');
+        }
+        $payload = self::payload($request, self::APPEARANCE_FIELDS);
+        if ($payload instanceof JsonResponse) {
+            return $payload;
+        }
+        try {
+            $this->appearanceManager->save($locale, new MailAppearance(...$payload));
+        } catch (MailCustomizationViolation $e) {
+            return self::reply(['error' => self::violationData($e)], 422);
+        }
+
+        return self::reply(['status' => 'updated']);
+    }
+
+    #[Route('/appearance/{locale}', name: 'appearance_reset', requirements: ['locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['DELETE'])]
+    public function resetAppearance(Request $request, string $locale): JsonResponse
+    {
+        if ($denied = $this->authorize($request, 'appearance:edit')) {
+            return $denied;
+        }
+        if (!in_array($locale, $this->appearanceLocales(), true)) {
+            return self::failure(404, 'not_found');
+        }
+        $this->appearanceManager->reset($locale);
+
+        return self::reply(['status' => 'reset']);
+    }
+
+    private function authorize(Request $request, string $action): ?JsonResponse
+    {
+        $decision = $this->access->check($request, 'mails', $action);
+
+        return $decision->allowed() ? null : self::failure($decision->status, $decision->status === 401 ? 'unauthorized' : 'forbidden');
+    }
+
+    private function template(string $id, string $locale): ?MailTemplate
+    {
+        if (strlen($id) > 190) {
+            return null;
+        }
+        try {
+            $template = $this->registry->get($id);
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
+
+        return isset($template->locales[$locale]) ? $template : null;
+    }
+
+    private function appearanceLocales(): array
+    {
+        $locales = ['en', 'fr'];
+        foreach ($this->registry->all() as $template) {
+            $locales = array_merge($locales, array_keys($template->locales));
+        }
+        $locales = array_values(array_unique($locales));
+        sort($locales);
+
+        return $locales;
+    }
+
+    private static function payload(Request $request, array $fields): array|JsonResponse
+    {
+        $media = strtolower(trim(explode(';', $request->headers->get('Content-Type', ''))[0]));
+        if ($media !== 'application/json') {
+            return self::failure(415, 'unsupported_media_type');
+        }
+        $raw = $request->getContent();
+        if (strlen($raw) > 524288) {
+            return self::failure(400, 'invalid_request');
+        }
+        try {
+            $decoded = json_decode($raw, true, 8, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return self::failure(400, 'invalid_request');
+        }
+        if (!is_array($decoded) || array_is_list($decoded) || count($decoded) !== count($fields)
+            || array_diff(array_keys($decoded), $fields) !== []) {
+            return self::failure(400, 'invalid_request');
+        }
+        foreach ($decoded as $value) {
+            if ($value !== null && (!is_string($value) || strlen($value) > 65536)) {
+                return self::failure(400, 'invalid_request');
+            }
+        }
+
+        return $decoded;
+    }
+
+    private static function violationData(MailCustomizationViolation $e): array
+    {
+        return ['code' => $e->reason, 'part' => $e->part, 'variable' => $e->variable];
+    }
+
+    private static function failure(int $status, string $code): JsonResponse
+    {
+        return self::reply(['error' => ['code' => $code]], $status);
+    }
+
+    private static function reply(array $payload, int $status = 200): JsonResponse
+    {
+        $response = new JsonResponse($payload, $status);
+        $response->headers->set('Cache-Control', 'no-store');
+        $response->headers->set('Pragma', 'no-cache');
+
+        return $response;
+    }
+}

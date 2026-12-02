@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SymSvel\Module\Mails\Tests\Unit;
+
+use PHPUnit\Framework\TestCase;
+use SymSvel\Module\Mails\Permission\MailsPermissionProvider;
+
+final class MailsTranslationContractTest extends TestCase
+{
+    public function testNativeDictionariesCoverAclDefinitionsAndMachineErrors(): void
+    {
+        $dictionaries = [];
+        foreach (['fr', 'en'] as $locale) {
+            $source = file_get_contents(dirname(__DIR__, 3).'/bo/src/lib/translations/'.$locale.'.ts');
+            self::assertIsString($source);
+            self::assertMatchesRegularExpression('/^export default \{.*\} as const;\s*$/s', $source);
+            $dictionaries[$locale] = json_decode(substr(trim($source), strlen('export default '), -strlen(' as const;')), true, 32, JSON_THROW_ON_ERROR);
+        }
+        self::assertSame(array_keys($dictionaries['en']['errors']), array_keys($dictionaries['fr']['errors']));
+        self::assertSame(array_keys($dictionaries['en']['permissions']), array_keys($dictionaries['fr']['permissions']));
+        foreach ((new MailsPermissionProvider())->permissions() as $permission) {
+            self::assertFalse($permission->technical);
+            $key = str_replace('bo.mails.permissions.', '', $permission->label);
+            foreach ($dictionaries as $dictionary) {
+                self::assertNotEmpty($dictionary['permissions'][$key]);
+            }
+        }
+        foreach (['invalid_request','unauthorized','forbidden','not_found','unsupported_media_type','template_not_editable','unknown_locale','invalid_content','invalid_placeholder','unknown_variable','invalid_variable_value','missing_required_variable','invalid_subject','invalid_url','invalid_html','invalid_html_element','invalid_html_attribute','empty_link','invalid_color','logo_requires_alt','invalid_logo_url','invalid_logo_alt','appearance_requires_both_formats','native_document_layout'] as $code) {
+            foreach ($dictionaries as $dictionary) {
+                self::assertNotEmpty($dictionary['errors'][$code]);
+            }
+        }
+    }
+}

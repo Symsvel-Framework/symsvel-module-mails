@@ -1,6 +1,6 @@
 # Personnalisation native des e-mails (chantier isolé)
 
-Statut : contrat, persistance, rendu restreint et apparence globale, non livrés. Cette branche prépare le remplacement du projet Mail Custom prévu par l'ADR 0002. L'ADR central et les fournisseurs natifs seront actualisés lors de l'intégration coordonnée, après les releases du socle en cours. Aucun changement dans Back, Core, dev ou main.
+Statut : contrat, persistance, rendu restreint, apparence globale et API BO, non livrés. Cette branche prépare le remplacement du projet Mail Custom prévu par l'ADR 0002. L'ADR central et les fournisseurs natifs seront actualisés lors de l'intégration coordonnée, après les releases du socle en cours. Aucun changement dans Back, Core, dev ou main.
 
 ## Contrat des variables
 
@@ -21,9 +21,9 @@ La clé de description suit le format `bo.<module>.<key>` et devra être déclar
 
 La table `symsvel_mails_customizations` appartient à Mails, déclarée dans le manifeste. La migration `Version20261202072000` utilise le schéma DBAL collecté par Tooling. La clé primaire composée (identifiant du modèle, langue) sépare les variantes, y compris les contextes BO/App. Aucun lien vers un module métier. Les colonnes `subject`, `html`, `text` sont nullables. Null hérite du natif ; une chaîne vide reste distincte à ce niveau de stockage. Trois valeurs nulles suppriment la ligne. La restauration est idempotente et ne touche ni les autres langues ni les autres modèles.
 
-Le repository Doctrine est accessible par `MailCustomizationRepositoryInterface`. Il ne valide ni le contenu ni les permissions : les futures façades d'écriture doivent le faire avant appel. Aucun accès HTTP n'est ajouté à ce stade. Le lot 3 raccorde le renderer avec validation systématique ; le contenu stocké n'est jamais exécuté comme Twig. Le mapping ORM est déclaré par MailsBundle, sans modification de Back.
+Le repository Doctrine est accessible par `MailCustomizationRepositoryInterface`. Il ne valide ni le contenu ni les permissions : les futures façades d'écriture doivent le faire avant appel. Le lot 5 ajoute l'accès HTTP authentifié. Le lot 3 raccorde le renderer avec validation systématique ; le contenu stocké n'est jamais exécuté comme Twig. Le mapping ORM est déclaré par MailsBundle, sans modification de Back.
 
-Tests : migration et persistance réelle SQLite en mémoire, relecture après clear, isolation, restauration, comparaison des types/colonnes et compilation SQL pour PostgreSQL, MySQL, MariaDB et SQLite. Cela ne remplace pas l'exécution des migrations sur les quatre serveurs et le CT utilisateur. La concurrence des écritures administratives et la validation du contenu restent à traiter avant ouverture de l'API.
+Tests : migration et persistance réelle SQLite en mémoire, relecture après clear, isolation, restauration, comparaison des types/colonnes et compilation SQL pour PostgreSQL, MySQL, MariaDB et SQLite. Cela ne remplace pas l'exécution des migrations sur les quatre serveurs et le CT utilisateur. La gestion des écritures concurrentes reste à qualifier avant intégration du BO.
 
 ## Rendu restreint (lot 3)
 
@@ -44,3 +44,13 @@ Mails possède une table distincte `symsvel_mails_appearance` par langue, décla
 Les modèles HTML déjà complets (doctype/html/head/body) restent inchangés et sont signalés dans le journal plutôt que d'imbriquer deux documents. Une apparence invalide stockée est conservée, le message rendu sans habillage et un code technique est journalisé sans données personnelles. Ce comportement est indépendant de l'opt-in de personnalisation du modèle. La personnalisation contextuelle et les surcharges individuelles d'apparence ne sont pas encore raccordées. Les ACL, le contrôle des langues autorisées, les traductions BO, le preview et les essais clients mail restent à qualifier.
 
 Tests : migration SQLite réelle, mapping, compilation SQL quatre plateformes, isolation/restauration, rendu des deux formats, fallback EN, absence de variables métier et rejets de contenu actif. Exécution réelle sur les autres SGBD et CT à venir.
+
+## API BO et ACL (lot 5)
+
+Les routes `/apibo/mails/templates`, `/apibo/mails/templates/{id}/{locale}` et `/apibo/mails/appearance/{locale}` sont déclarées par Mails et enregistrées comme services contrôleurs. GET liste et consulte ; PUT remplace l'ensemble des champs attendus (JSON strict, valeurs string/null, taille bornée) ; DELETE restaure. Pas de cache, pas de paramètres de transport ni de valeur de variable réelle dans les réponses. Les GET de détail exposent les sources natives de templates enregistrés, les métadonnées et les surcharges, y compris les codes d'incompatibilité. Le catalogue retourne les droits effectifs et les langues de modèle ; l'apparence accepte FR/EN et les langues déclarées par le registre, pas une langue arbitraire. Le croisement avec les langues actives/pré-ouvertes de Languages reste à intégrer.
+
+Le module ACLs est une dépendance runtime explicite. Toutes les routes appellent BoAccessGate avant lecture/écriture. Les permissions fonctionnelles sont `mails.list`, `mails.appearance:edit`, `mails.templates:edit`, `mails.templates:reset` (les deux-points suivent la grammaire native des actions). ROLE_DEV et les autres rôles utilisent exclusivement la résolution native. Un PUT ne peut effacer une partie existante sans le droit de restauration. L'apparence possède son propre droit d'édition/restauration. Les endpoints n'envoient aucun mail ; l'ACL d'envoi de test viendra avec son endpoint.
+
+Les dictionnaires BO FR/EN natifs contiennent les clés de droits et d'erreurs, vérifiées par PHPUnit. Le catalogue ACL actuel conserve un seul libellé persisté, sans résolution de clés de traduction : le provider déclare une clé stable `bo.mails.permissions.*`. Le raccordement de cette clé à la présentation ACL, en respectant les libellés personnalisés, doit être réalisé après les releases du socle, avant la promotion de Mails. Le BO Mails utilisera ces dictionnaires via le mécanisme de traduction natif. Aucun écran BO n'est livré dans ce lot.
+
+La validation passe par les managers et les erreurs métier sont structurées sans contenu utilisateur. Les PUT sont des remplacements complets ; la protection contre les mises à jour concurrentes et le contrôle de restauration atomique restent à réaliser avant publication (branche de travail uniquement). Tests : refus 401/403 avant tout accès au stockage, permissions séparées, modèle inconnu/non éditable, payload invalide, variables obligatoires, restauration et fallback. La découverte des routes, les ACL réelles, les migrations et le CT dans un projet installé restent à qualifier.

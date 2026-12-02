@@ -1,0 +1,171 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SymSvel\Module\Mails\Tests\Unit;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Request;
+use SymSvel\Module\Acls\Access\BoAccessDecision;
+use SymSvel\Module\Acls\Access\BoAccessGate;
+use SymSvel\Module\Mails\Controller\BoMailsController;
+use SymSvel\Module\Mails\Mail\MailAppearance;
+use SymSvel\Module\Mails\Mail\MailAppearanceManager;
+use SymSvel\Module\Mails\Mail\MailAppearanceRenderer;
+use SymSvel\Module\Mails\Mail\MailAppearanceRepositoryInterface;
+use SymSvel\Module\Mails\Mail\MailCustomization;
+use SymSvel\Module\Mails\Mail\MailCustomizationManager;
+use SymSvel\Module\Mails\Mail\MailCustomizationRenderer;
+use SymSvel\Module\Mails\Mail\MailCustomizationRepositoryInterface;
+use SymSvel\Module\Mails\Mail\MailTemplate;
+use SymSvel\Module\Mails\Mail\MailTemplateProviderInterface;
+use SymSvel\Module\Mails\Mail\MailTemplateRegistry;
+use SymSvel\Module\Mails\Mail\MailTemplateVariable;
+use SymSvel\Module\Mails\Permission\MailsPermissionProvider;
+use Twig\Environment;
+use Twig\Loader\ArrayLoader;
+
+final class BoMailsControllerTest extends TestCase
+{
+    private const ID = 'auth.bo.password_reset';
+
+    private function fixture(array $allowed, int $deniedStatus = 403): array
+    {
+        $gate = $this->createMock(BoAccessGate::class);
+        $gate->method('check')->willReturnCallback(static function (Request $request, string $resource, string $action) use ($allowed, $deniedStatus) {
+            self::assertSame('mails', $resource);
+            return in_array($action, $allowed, true)
+                ? new BoAccessDecision(200, 1, 'ROLE_ADMIN')
+                : new BoAccessDecision($deniedStatus);
+        });
+        $provider = new class implements MailTemplateProviderInterface {
+            public function templates(): iterable
+            {
+                $paths = ['en' => ['subject' => 's', 'html' => 'h', 'text' => 't']];
+                yield new MailTemplate('auth.bo.password_reset', $paths, ['resetUrl'], [
+                    new MailTemplateVariable('resetUrl', 'bo.auth.mail.reset_url', ['html', 'text'], 'url'),
+                ]);
+                yield new MailTemplate('legacy.notice', $paths);
+            }
+        };
+        $registry = new MailTemplateRegistry([$provider]);
+        $store = $this->createMock(MailCustomizationRepositoryInterface::class);
+        $appearance = $this->createMock(MailAppearanceRepositoryInterface::class);
+        $restricted = new MailCustomizationRenderer();
+        $appearanceRenderer = new MailAppearanceRenderer($restricted);
+        $controller = new BoMailsController($gate, $registry, $store,
+            new MailCustomizationManager($registry, $store, $restricted), $restricted,
+            $appearance, new MailAppearanceManager($appearance, $appearanceRenderer), $appearanceRenderer,
+            new Environment(new ArrayLoader(['s' => 'Reset', 'h' => '<a href="{{ resetUrl }}">Reset</a>', 't' => '{{ resetUrl }}'])));
+        return [$controller, $store, $appearance];
+    }
+
+    private static function request(array $payload = [], string $contentType = 'application/json'): Request
+    {
+        return Request::create('/apibo/mails', 'PUT', [], [], [], ['CONTENT_TYPE' => $contentType], json_encode($payload, JSON_THROW_ON_ERROR));
+    }
+
+    private static function body(\Symfony\Component\HttpFoundation\JsonResponse $response): array
+    {
+        return json_decode((string) $response->getContent(), true, 32, JSON_THROW_ON_ERROR);
+    }
+
+    public function testReadOnlyCatalogueExposesNativeSourcesAndContractNotRuntimeValues(): void
+    {
+        [$controller, $store] = $this->fixture(['list']);
+        $store->method('find')->willReturn(null);
+        $list = $controller->list(self::request());
+        self::assertTrue($list->headers->hasCacheControlDirective('no-store'));
+        $data = self::body($list);
+        self::assertSame(['en', 'fr'], $data['appearanceLocales']);
+        self::assertFalse($data['permissions']['templates:edit']);
+        self::assertTrue($data['data'][0]['editable']);
+        self::assertFalse($data['data'][1]['editable']);
+        $detail = self::body($controller->show(self::request(), self::ID, 'en'))['data'];
+        self::assertSame('{{ resetUrl }}', $detail['native']['text']);
+        self::assertSame(['html', 'text'], $detail['variables'][0]['requiredIn']);
+        self::assertSame('bo.auth.mail.reset_url', $detail['variables'][0]['descriptionKey']);
+        self::assertNull($detail['customization']);
+    }
+
+    #[DataProvider('denials')]
+    public function testEveryEndpointRejectsDeniedIdentityBeforeStorage(int $status): void
+    {
+        [$controller, $store, $appearance] = $this->fixture([], $status);
+        foreach ([$store, $appearance] as $repo) {
+            foreach (['find', 'save', 'delete'] as $method) {
+                $repo->expects(self::never())->method($method);
+            }
+        }
+        $r = self::request();
+        foreach ([
+            $controller->list($r), $controller->show($r, self::ID, 'en'),
+            $controller->update($r, self::ID, 'en'), $controller->reset($r, self::ID, 'en'),
+            $controller->showAppearance($r, 'en'), $controller->updateAppearance($r, 'en'),
+            $controller->resetAppearance($r, 'en'),
+        ] as $response) {
+            self::assertSame($status, $response->getStatusCode());
+        }
+    }
+
+    public static function denials(): iterable
+    {
+        yield [401];
+        yield [403];
+    }
+
+    public function testValidatedEditRejectsInvalidUnknownAndLegacyTemplates(): void
+    {
+        [$controller, $store] = $this->fixture(['templates:edit', 'templates:reset']);
+        $store->expects(self::once())->method('save')->with(self::ID, 'en', new MailCustomization('Custom', null, '{{ resetUrl }}'));
+        $valid = self::request(['subject' => 'Custom', 'html' => null, 'text' => '{{ resetUrl }}']);
+        self::assertSame(200, $controller->update($valid, self::ID, 'en')->getStatusCode());
+        self::assertSame(404, $controller->update($valid, self::ID, 'fr')->getStatusCode());
+        self::assertSame(404, $controller->update($valid, 'unknown.mail', 'en')->getStatusCode());
+        self::assertSame(409, $controller->update($valid, 'legacy.notice', 'en')->getStatusCode());
+        self::assertSame(400, $controller->update(self::request(['subject' => 'x']), self::ID, 'en')->getStatusCode());
+        self::assertSame(415, $controller->update(self::request([], 'text/plain'), self::ID, 'en')->getStatusCode());
+        $bad = self::request(['subject' => 'x', 'html' => null, 'text' => 'Missing']);
+        $response = $controller->update($bad, self::ID, 'en');
+        self::assertSame(422, $response->getStatusCode());
+        self::assertSame('missing_required_variable', self::body($response)['error']['code']);
+    }
+
+    public function testEditPermissionCannotClearAnExistingOverrideWithoutResetPermission(): void
+    {
+        [$controller, $store] = $this->fixture(['templates:edit']);
+        $store->method('find')->willReturn(new MailCustomization('Existing'));
+        $store->expects(self::never())->method('save');
+        $store->expects(self::never())->method('delete');
+        $request = self::request(['subject' => null, 'html' => null, 'text' => null]);
+        self::assertSame(403, $controller->update($request, self::ID, 'en')->getStatusCode());
+        self::assertSame(403, $controller->reset($request, self::ID, 'en')->getStatusCode());
+    }
+
+    public function testResetPermissionCannotEditAndCanRestore(): void
+    {
+        [$controller, $store] = $this->fixture(['templates:reset']);
+        $store->expects(self::once())->method('delete')->with(self::ID, 'en');
+        $store->expects(self::never())->method('save');
+        self::assertSame(403, $controller->update(self::request(), self::ID, 'en')->getStatusCode());
+        self::assertSame(200, $controller->reset(self::request(), self::ID, 'en')->getStatusCode());
+    }
+
+    public function testAppearancePermissionIsSeparateAndFallbackIsExplicit(): void
+    {
+        [$controller, $store, $appearance] = $this->fixture(['list', 'appearance:edit']);
+        $store->expects(self::never())->method('save');
+        $value = new MailAppearance(accentColor: '#123456');
+        $appearance->method('find')->willReturnCallback(static fn (string $locale) => $locale === 'en' ? $value : null);
+        $appearance->expects(self::once())->method('save')->with('fr', $value);
+        $appearance->expects(self::once())->method('delete')->with('fr');
+        $detail = self::body($controller->showAppearance(self::request(), 'fr'))['data'];
+        self::assertTrue($detail['inherited']);
+        self::assertSame('#123456', $detail['effective']['accentColor']);
+        self::assertSame(200, $controller->updateAppearance(self::request(get_object_vars($value)), 'fr')->getStatusCode());
+        self::assertSame(200, $controller->resetAppearance(self::request(), 'fr')->getStatusCode());
+        self::assertSame(404, $controller->updateAppearance(self::request(get_object_vars($value)), 'de')->getStatusCode());
+        self::assertSame(403, $controller->update(self::request(), self::ID, 'en')->getStatusCode());
+    }
+}

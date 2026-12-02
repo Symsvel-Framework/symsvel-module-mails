@@ -1,6 +1,6 @@
 # Native mail customization (isolated work)
 
-Status: initial contract, persistence, restricted rendering and global appearance, not released. This branch prepares the replacement of the Mail Custom project described in ADR 0002. The central ADR and native providers will be updated during coordinated integration after the current foundation releases. No changes to Back, Core, dev or main.
+Status: initial contract, persistence, restricted rendering, global appearance and BO API, not released. This branch prepares the replacement of the Mail Custom project described in ADR 0002. The central ADR and native providers will be updated during coordinated integration after the current foundation releases. No changes to Back, Core, dev or main.
 
 ## Variable contract
 
@@ -21,9 +21,9 @@ Description keys follow `bo.<module>.<key>` and must be declared in the owner's 
 
 Mails owns the `symsvel_mails_customizations` table, declared in the manifest. Migration `Version20261202072000` uses the DBAL schema collected by Tooling. The composite primary key (template identifier, locale) isolates variants, including BO/App contexts. No dependency on business entities. The `subject`, `html`, `text` columns are nullable. Null inherits the native value; empty strings remain distinct at the storage layer. Three nulls delete the row. Reset is idempotent and does not affect other locales or templates.
 
-The Doctrine repository implements `MailCustomizationRepositoryInterface`. It performs neither content nor permission validation: future write facades must do so before invoking it. No HTTP access is added yet. Increment 3 connects the renderer with mandatory validation; stored content is never executed as Twig. MailsBundle declares ORM mapping without Back changes.
+The Doctrine repository implements `MailCustomizationRepositoryInterface`. It performs neither content nor permission validation: future write facades must do so before invoking it. Increment 5 adds authenticated HTTP access. Increment 3 connects the renderer with mandatory validation; stored content is never executed as Twig. MailsBundle declares ORM mapping without Back changes.
 
-Tests: actual in-memory SQLite migration and persistence, reload after clear, isolation, reset, column/type comparison and SQL compilation for PostgreSQL, MySQL, MariaDB and SQLite. This does not replace migration execution on all four servers or user crash tests. Concurrent administrative writes and content validation must be addressed before exposing the API.
+Tests: actual in-memory SQLite migration and persistence, reload after clear, isolation, reset, column/type comparison and SQL compilation for PostgreSQL, MySQL, MariaDB and SQLite. This does not replace migration execution on all four servers or user crash tests. Concurrent administrative writes remain to be qualified before BO integration.
 
 ## Restricted rendering (increment 3)
 
@@ -44,3 +44,13 @@ Mails owns a separate locale-keyed `symsvel_mails_appearance` table, declared in
 Existing full HTML documents (doctype/html/head/body) remain unchanged and produce a log entry rather than nesting two documents. Invalid stored appearance is preserved, the message rendered without decoration and a technical code logged without personal data. This behavior is independent of the template customization opt-in. Contextual and per-template appearance overrides are not connected yet. ACLs, allowed-locale enforcement, BO translations, preview and mail-client testing remain to be qualified.
 
 Tests: actual SQLite migration, mapping, four-platform SQL compilation, isolation/reset, both output formats, EN fallback, no business variables and rejection of active content. Real migration execution on the other databases and user crash tests remain outstanding.
+
+## BO API and ACLs (increment 5)
+
+Mails declares `/apibo/mails/templates`, `/apibo/mails/templates/{id}/{locale}` and `/apibo/mails/appearance/{locale}` as controller services. GET lists and reads; PUT replaces the full expected field set (strict JSON, string/null values, bounded size); DELETE resets. No caching, transport configuration or real runtime variable values are exposed. Detail reads expose registered native template sources, metadata and overrides, including incompatibility codes. The catalogue returns effective permissions and template locales; appearance accepts FR/EN and registry-declared locales, not arbitrary languages. Intersecting these with Languages active/pre-open locales remains to be integrated.
+
+ACLs is an explicit runtime dependency. Every route invokes BoAccessGate before reads or writes. Functional permissions are `mails.list`, `mails.appearance:edit`, `mails.templates:edit`, `mails.templates:reset` (colons follow native action grammar). ROLE_DEV and other roles use native resolution exclusively. PUT cannot clear an existing part without reset permission. Appearance has its own edit/reset permission. No endpoint sends email; test-send permission will accompany its endpoint.
+
+Native FR/EN BO dictionaries contain permission and error keys, checked by PHPUnit. The current ACL catalogue stores one persisted label and does not resolve translation keys: the provider declares stable `bo.mails.permissions.*` keys. Connecting these to ACL presentation while respecting customized labels must take place after foundation releases, before Mails promotion. Mails BO will consume these dictionaries through the native translation mechanism. No BO screen is shipped in this increment.
+
+Managers validate writes and return structured business errors without user content. PUT uses full replacement; concurrent-update protection and atomic reset authorization remain to be implemented before publication (work branch only). Tests cover 401/403 denial before storage, independent permissions, unknown/read-only templates, invalid payloads, required variables, reset and fallback. Real route discovery, ACLs, migrations and installed-project crash tests remain outstanding.
