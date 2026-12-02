@@ -31,6 +31,10 @@ final class MailAppearancePersistenceTest extends TestCase
         $migration = new \DoctrineMigrations\Version20261202081500($connection, new NullLogger());
         $schema = new Schema();
         $migration->up($schema);
+        require_once dirname(__DIR__, 3).'/Migration/Version20261202072000.php';
+        require_once dirname(__DIR__, 3).'/Migration/Version20261202095000.php';
+        (new \DoctrineMigrations\Version20261202072000($connection, new NullLogger()))->up($schema);
+        (new \DoctrineMigrations\Version20261202095000($connection, new NullLogger()))->up($schema);
         $table = $schema->getTable('symsvel_mails_appearance');
         $orm = (new SchemaTool($em))->getSchemaFromMetadata([$em->getClassMetadata(MailAppearanceRecord::class)])->getTable('symsvel_mails_appearance');
         self::assertSame($table->getPrimaryKey()->getColumns(), $orm->getPrimaryKey()->getColumns());

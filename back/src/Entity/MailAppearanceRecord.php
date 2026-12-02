@@ -32,6 +32,9 @@ class MailAppearanceRecord
     #[ORM\Column(name: 'background_color', length: 7, nullable: true)]
     private ?string $backgroundColor = null;
 
+    #[ORM\Column(length: 32, options: ['default' => '00000000000000000000000000000000'])]
+    private string $revision = '00000000000000000000000000000000';
+
     public function __construct(string $locale)
     {
         $this->locale = self::identity($locale);
@@ -54,6 +57,7 @@ class MailAppearanceRecord
 
     public function replace(MailAppearance $appearance): void
     {
+        $this->revision = bin2hex(random_bytes(16));
         $this->headerHtml = $appearance->headerHtml;
         $this->headerText = $appearance->headerText;
         $this->footerHtml = $appearance->footerHtml;

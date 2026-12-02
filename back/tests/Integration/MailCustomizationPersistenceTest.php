@@ -37,6 +37,7 @@ final class MailCustomizationPersistenceTest extends TestCase
         $schema = new Schema();
         $migration = $this->migration($em);
         $migration->up($schema);
+        $this->addRevisionMigration($em, $schema);
         foreach ($schema->toSql($connection->getDatabasePlatform()) as $sql) {
             $connection->executeStatement($sql);
         }
@@ -73,6 +74,7 @@ final class MailCustomizationPersistenceTest extends TestCase
         $em = $this->entityManager();
         $schema = new Schema();
         $this->migration($em)->up($schema);
+        $this->addRevisionMigration($em, $schema);
         $mapped = (new SchemaTool($em))->getSchemaFromMetadata([$em->getClassMetadata(MailCustomizationRecord::class)]);
         $table = $schema->getTable('symsvel_mails_customizations');
         $orm = $mapped->getTable('symsvel_mails_customizations');
@@ -93,6 +95,14 @@ final class MailCustomizationPersistenceTest extends TestCase
         $store = new DoctrineMailCustomizationRepository($this->entityManager());
         $this->expectException(\InvalidArgumentException::class);
         $store->find('auth.bo.password_reset', '../fr');
+    }
+
+    private function addRevisionMigration(EntityManager $em, Schema $schema): void
+    {
+        require_once dirname(__DIR__, 3).'/Migration/Version20261202081500.php';
+        require_once dirname(__DIR__, 3).'/Migration/Version20261202095000.php';
+        (new \DoctrineMigrations\Version20261202081500($em->getConnection(), new NullLogger()))->up($schema);
+        (new \DoctrineMigrations\Version20261202095000($em->getConnection(), new NullLogger()))->up($schema);
     }
 
     private function migration(EntityManager $em): AbstractMigration

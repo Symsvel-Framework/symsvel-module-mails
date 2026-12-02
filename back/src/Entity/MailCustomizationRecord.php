@@ -28,6 +28,9 @@ class MailCustomizationRecord
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $text = null;
 
+    #[ORM\Column(length: 32, options: ['default' => '00000000000000000000000000000000'])]
+    private string $revision = '00000000000000000000000000000000';
+
     public function __construct(string $templateId, string $locale)
     {
         self::identity($templateId, $locale);
@@ -53,6 +56,7 @@ class MailCustomizationRecord
 
     public function replace(MailCustomization $customization): void
     {
+        $this->revision = bin2hex(random_bytes(16));
         $this->subject = $customization->subject;
         $this->html = $customization->html;
         $this->text = $customization->text;
