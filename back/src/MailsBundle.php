@@ -15,6 +15,8 @@ use SymSvel\Module\Mails\Mail\ConfiguredMailSender;
 use SymSvel\Module\Mails\Mail\MailTransportCatalog;
 use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
 use SymSvel\Module\Mails\Mail\MailCustomizationRepositoryInterface;
+use SymSvel\Module\Mails\Mail\MailCustomizationRenderer;
+use SymSvel\Module\Mails\Mail\MailCustomizationManager;
 use SymSvel\Module\Mails\Repository\DoctrineMailCustomizationRepository;
 
 final class MailsBundle extends AbstractBundle
@@ -38,6 +40,8 @@ final class MailsBundle extends AbstractBundle
 
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
+        $builder->register(MailCustomizationRenderer::class);
+        $builder->register(MailCustomizationManager::class)->setAutowired(true);
         $builder->register(DoctrineMailCustomizationRepository::class)->setAutowired(true);
         $builder->setAlias(MailCustomizationRepositoryInterface::class, DoctrineMailCustomizationRepository::class);
         $builder->register(MailTransportCatalog::class, MailTransportCatalog::class)

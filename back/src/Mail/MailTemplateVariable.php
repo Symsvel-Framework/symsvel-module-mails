@@ -12,12 +12,16 @@ final readonly class MailTemplateVariable
         public string $name,
         public string $descriptionKey,
         public array $requiredIn = [],
+        public string $kind = 'text',
     ) {
         if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/D', $name)) {
             throw new \InvalidArgumentException('Invalid mail customization variable name.');
         }
         if (!preg_match('/^bo\.[a-z][a-z0-9_-]*\.[a-zA-Z0-9_.-]+$/D', $descriptionKey)) {
             throw new \InvalidArgumentException('Invalid mail customization variable translation key.');
+        }
+        if (!in_array($kind, ['text', 'url'], true)) {
+            throw new \InvalidArgumentException('Invalid mail customization variable kind.');
         }
         if (!array_is_list($requiredIn) || count(array_unique($requiredIn)) !== count($requiredIn)
             || array_diff($requiredIn, ['subject', 'html', 'text']) !== []) {

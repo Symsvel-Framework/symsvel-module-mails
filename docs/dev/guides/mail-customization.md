@@ -1,6 +1,6 @@
 # Personnalisation native des e-mails (chantier isolé)
 
-Statut : contrat et persistance initiale, non livrés. Cette branche prépare le remplacement du projet Mail Custom prévu par l'ADR 0002. L'ADR central et les fournisseurs natifs seront actualisés lors de l'intégration coordonnée, après les releases du socle en cours. Aucun changement dans Back, Core, dev ou main.
+Statut : contrat, persistance et rendu restreint, non livrés. Cette branche prépare le remplacement du projet Mail Custom prévu par l'ADR 0002. L'ADR central et les fournisseurs natifs seront actualisés lors de l'intégration coordonnée, après les releases du socle en cours. Aucun changement dans Back, Core, dev ou main.
 
 ## Contrat des variables
 
@@ -11,16 +11,26 @@ La clé de description suit le format `bo.<module>.<key>` et devra être déclar
 ## Périmètre à réaliser
 
 - Apparence globale séparée ; protection des personnalisations lors des mises à jour.
-- Rendu des surcharges sans exécuter de Twig utilisateur arbitraire ; assainissement HTML, validation serveur par partie et protection des liens fonctionnels. Les conditions métier natives restent sous responsabilité du propriétaire ; un modèle non représentable de façon sûre ne devient pas éditable.
+- Les conditions métier natives restent sous responsabilité du propriétaire ; un modèle non représentable de façon sûre ne devient pas éditable.
 - BO : liste, variables disponibles/obligatoires traduites, insertion, aperçu, restauration et envoi de test ; ACL natives et séparation du transport.
 - Extension contextuelle explicite, sans notion de tenant dans Mails ; isolation et autorisations métier. Aucune régression Auth, GDPR ou Brevo.
-- Invalidation des surcharges incompatibles après mise à jour, conservation des données et repli natif explicite avec signalement.
+- Signalement administratif des surcharges incompatibles via les alertes natives, en complément du log technique.
 - Migrations quatre SGBD, tests automatisés, documentation FR/EN, CT utilisateur et CI avant promotion.
 
 ## Persistance (lot 2)
 
 La table `symsvel_mails_customizations` appartient à Mails, déclarée dans le manifeste. La migration `Version20261202072000` utilise le schéma DBAL collecté par Tooling. La clé primaire composée (identifiant du modèle, langue) sépare les variantes, y compris les contextes BO/App. Aucun lien vers un module métier. Les colonnes `subject`, `html`, `text` sont nullables. Null hérite du natif ; une chaîne vide reste distincte à ce niveau de stockage. Trois valeurs nulles suppriment la ligne. La restauration est idempotente et ne touche ni les autres langues ni les autres modèles.
 
-Le repository Doctrine est accessible par `MailCustomizationRepositoryInterface`. Il ne valide ni le contenu ni les permissions : les futures façades d'écriture doivent le faire avant appel. Aucun accès HTTP et aucune lecture depuis le renderer ne sont ajoutés à ce stade. Une personnalisation stockée n'est donc jamais exécutée. Le mapping ORM est déclaré par MailsBundle, sans modification de Back.
+Le repository Doctrine est accessible par `MailCustomizationRepositoryInterface`. Il ne valide ni le contenu ni les permissions : les futures façades d'écriture doivent le faire avant appel. Aucun accès HTTP n'est ajouté à ce stade. Le lot 3 raccorde le renderer avec validation systématique ; le contenu stocké n'est jamais exécuté comme Twig. Le mapping ORM est déclaré par MailsBundle, sans modification de Back.
 
 Tests : migration et persistance réelle SQLite en mémoire, relecture après clear, isolation, restauration, comparaison des types/colonnes et compilation SQL pour PostgreSQL, MySQL, MariaDB et SQLite. Cela ne remplace pas l'exécution des migrations sur les quatre serveurs et le CT utilisateur. La concurrence des écritures administratives et la validation du contenu restent à traiter avant ouverture de l'API.
+
+## Rendu restreint (lot 3)
+
+Les variables disposent d'un type `text` (par défaut) ou `url`. Le moteur de personnalisation accepte uniquement les jetons simples `{{ variable }}`, sans filtre, condition, fonction, inclusion ni exécution Twig. Le propriétaire désigne les parties obligatoires. Pour une URL obligatoire en HTML, seule une ancre avec href égal au jeton URL et un libellé visible compte ; une URL dans un simple texte ne suffit pas. En texte brut et objet, les valeurs ne sont pas échappées en HTML ; les caractères de contrôle dans l'objet sont rejetés.
+
+Le HTML éditable est un sous-ensemble volontairement limité : paragraphes, listes, titres h1-h3, emphase, blocs, sauts de ligne et liens. DOM parse le fragment et le moteur reconstruit uniquement les éléments autorisés et les href HTTP(S) absolus, sans autre attribut, CSS, image, commentaire ou contenu actif. Les valeurs sont échappées et ne sont jamais interprétées une seconde fois. Ce format n'est pas un éditeur HTML libre. Le header/footer et le formatage graphique sont des travaux distincts.
+
+`MailCustomizationManager` valide avec des valeurs exemples non sensibles avant stockage ; ses appelants doivent contrôler les ACL. `RegisteredMailRenderer` revalide avec les valeurs réelles, sélectionne la surcharge de la langue native effective et conserve les parties nulles. En cas de violation, la totalité du modèle natif est rendue, la surcharge reste en base et le logger (si configuré) reçoit un code, la partie, l'identifiant et la langue, jamais le contenu ni les données utilisateur. Les erreurs de stockage ne sont pas masquées. Les templates sans opt-in explicite ne lisent pas le repository.
+
+Les codes de violation sont des identifiants techniques, non des messages à afficher ; leur présentation FR/EN et les tests de dictionnaires seront introduits avec l'API/BO. Auth et GDPR restent inchangés, en particulier le modèle GDPR conditionnel. Les tests incluent les injections, liens absents, échappement, repli atomique, isolation des modèles historiques et rejet avant écriture. La qualification des providers, des alertes, du HTML dans les clients mail et du CT reste nécessaire.
