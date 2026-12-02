@@ -135,7 +135,7 @@ jobs:
           mkdir -p assembled-app/src/lib/modules/mails assembled-app/src/lib/translations/mails
           cp app/src/lib/modules/mails/*.ts app/src/lib/modules/mails/*.svelte assembled-app/src/lib/modules/mails/
           cp app/src/lib/translations/*.ts assembled-app/src/lib/translations/mails/
-          cp app/tests/profile-mails.svelte.test.ts assembled-app/src/lib/modules/mails/
+          cp app/tests/*.svelte.test.ts assembled-app/src/lib/modules/mails/
       - name: Install App dependencies
         working-directory: assembled-app
         run: npm ci --no-audit --no-fund

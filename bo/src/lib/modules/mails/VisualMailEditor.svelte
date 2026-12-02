@@ -153,8 +153,8 @@
 ></div>
 
 <style>
-  .editable { min-height: 240px; padding: 14px; border: 1px solid var(--bo-border); border-radius: 8px; background: var(--bo-input); color: var(--bo-text); overflow-wrap: anywhere; white-space: pre-wrap; }
-  .editable:focus-visible { outline: 2px solid var(--bo-focus); outline-offset: 2px; }
-  .editable :global(a[data-mail-href]) { color: var(--bo-primary); text-decoration: underline; cursor: text; }
+  .editable { min-height: 240px; padding: 14px; border: 1px solid var(--bo-border, #ccd4df); border-radius: 8px; background: var(--bo-input, #fff); color: var(--bo-text, #222); overflow-wrap: anywhere; white-space: pre-wrap; }
+  .editable:focus-visible { outline: 2px solid var(--bo-focus, #2563eb); outline-offset: 2px; }
+  .editable :global(a[data-mail-href]) { color: var(--bo-primary, #2563eb); text-decoration: underline; cursor: text; }
   .editable :global(a[data-mail-button='true']) { display: inline-block; background: #333; color: #fff; padding: 8px 14px; border-radius: 4px; text-decoration: none; font-weight: bold; }
 </style>
