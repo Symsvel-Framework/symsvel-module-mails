@@ -4,7 +4,8 @@ export default {
     "list": "Consulter les modèles et l’apparence des e-mails",
     "appearance_edit": "Modifier l’apparence globale des e-mails",
     "templates_edit": "Modifier les modèles d’e-mails",
-    "templates_reset": "Restaurer les modèles d’e-mails natifs"
+    "templates_reset": "Restaurer les modèles d’e-mails natifs",
+    "test_send": "S’envoyer un e-mail de test"
   },
   "errors": {
     "invalid_request": "Requête invalide.",
@@ -30,7 +31,11 @@ export default {
     "invalid_logo_url": "URL HTTPS du logo invalide.",
     "invalid_logo_alt": "Texte alternatif invalide.",
     "appearance_requires_both_formats": "Renseignez le HTML et le texte brut.",
-    "native_document_layout": "Ce modèle possède déjà sa propre mise en page."
+    "native_document_layout": "Ce modèle possède déjà sa propre mise en page.",
+    "test_recipient_unavailable": "Aucune adresse BO vérifiée disponible pour cet envoi.",
+    "test_rate_limited": "Limite d’envoi de tests atteinte. Réessayez dans une minute.",
+    "test_transport_failed": "Le transport n’a pas accepté l’e-mail de test.",
+    "test_configuration_invalid": "Vérifiez l’expéditeur et le transport configurés."
   },
   "heading": "Personnalisation des e-mails",
   "intro": "Gérez les modèles transactionnels et leur apparence.",
@@ -102,5 +107,9 @@ export default {
   "visualSelection": "Sélectionnez un texte simple dans le même bloc, ou utilisez le mode source.",
   "preview": "Prévisualiser",
   "previewHint": "Aperçu avec des données fictives. Aucun e-mail envoyé. Les images externes sont bloquées dans cet aperçu.",
-  "closePreview": "Fermer l’aperçu"
+  "closePreview": "Fermer l’aperçu",
+  "sendTest": "M’envoyer un e-mail de test",
+  "confirmTestSend": "Envoyer ce brouillon fictif à l’adresse vérifiée de votre compte BO ?",
+  "testAccepted": "E-mail de test accepté par le transport. Vérifiez votre boîte de réception.",
+  "testUnavailable": "Envoi de test indisponible : fournisseur de destinataire BO non raccordé."
 } as const;

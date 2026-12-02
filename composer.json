@@ -15,7 +15,9 @@
         "ext-mbstring": "*",
         "psr/log": "^3.0",
         "symsvel-framework/module-acls": "^1.0",
-        "symfony/translation": "^8.1"
+        "symfony/translation": "^8.1",
+        "symfony/rate-limiter": "^8.1",
+        "symfony/lock": "^8.1"
     },
     "autoload": {
         "psr-4": {

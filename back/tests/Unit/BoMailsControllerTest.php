@@ -113,6 +113,7 @@ final class BoMailsControllerTest extends TestCase
             $controller->showAppearance($r, 'en'), $controller->updateAppearance($r, 'en'),
             $controller->resetAppearance($r, 'en'),
             $controller->preview($r, self::ID, 'en'), $controller->previewAppearance($r, 'en'),
+            $controller->testSend($r, self::ID, 'en'), $controller->testSendAppearance($r, 'en'),
         ] as $response) {
             self::assertSame($status, $response->getStatusCode());
         }
@@ -212,5 +213,30 @@ final class BoMailsControllerTest extends TestCase
         $appearance->expects(self::never())->method('find');
         self::assertSame(403, $controller->preview(self::request(), self::ID, 'en')->getStatusCode());
         self::assertSame(403, $controller->previewAppearance(self::request(), 'en')->getStatusCode());
+    }
+
+    public function testTestSendRequiresDedicatedPermissionAndStrictPayload(): void
+    {
+        $draft = ['subject' => 'Draft', 'html' => null, 'text' => null];
+        [$noGrant, $store, $appearance] = $this->fixture(['list', 'templates:edit']);
+        $store->expects(self::never())->method('find');
+        $appearance->expects(self::never())->method('find');
+        self::assertSame(403, $noGrant->testSend(self::request($draft), self::ID, 'en')->getStatusCode());
+
+        [$onlySend] = $this->fixture(['test:send']);
+        self::assertSame(403, $onlySend->testSend(self::request($draft), self::ID, 'en')->getStatusCode());
+
+        [$controller, $store, $appearance] = $this->fixture(['list', 'templates:edit', 'appearance:edit', 'test:send']);
+        foreach ([$store, $appearance] as $repo) {
+            $repo->expects(self::never())->method('save');
+            $repo->expects(self::never())->method('delete');
+        }
+        self::assertFalse(self::body($controller->list(self::request()))['testSendAvailable']);
+        self::assertSame(400, $controller->testSend(self::request($draft + ['recipient' => 'other@example.test']), self::ID, 'en')->getStatusCode());
+        self::assertSame(422, $controller->testSend(self::request(['subject' => null, 'html' => '<p>Missing</p>', 'text' => null]), self::ID, 'en')->getStatusCode());
+        $response = $controller->testSend(self::request($draft), self::ID, 'en');
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame('test_recipient_unavailable', self::body($response)['error']['code']);
+        self::assertSame(409, $controller->testSendAppearance(self::request(get_object_vars(new MailAppearance())), 'en')->getStatusCode());
     }
 }

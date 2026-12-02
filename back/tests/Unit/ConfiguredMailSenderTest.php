@@ -23,6 +23,14 @@ use SymSvel\Module\Mails\Mail\ConfiguredMailSender;
 use SymSvel\Module\Mails\Mail\MailSender;
 use SymSvel\Module\Mails\Mail\RenderedMail;
 use SymSvel\Module\Settings\Service\SettingManager;
+use SymSvel\Module\Mails\Mail\MailTestSender;
+use SymSvel\Module\Mails\Mail\MailTestRecipientProviderInterface;
+use SymSvel\Module\Mails\Mail\MailTestSendException;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
+use Symfony\Component\Translation\Translator;
+use Symfony\Component\Translation\Loader\ArrayLoader;
+use Symfony\Component\Mailer\Exception\TransportException;
 
 final class ConfiguredMailSenderTest extends TestCase
 {
@@ -76,6 +84,85 @@ final class ConfiguredMailSenderTest extends TestCase
         (new ConfiguredMailSender(new MailSender($mailer), $settings))->send(
             new RenderedMail('Test', '<p>Test</p>', 'Test'), 'recipient@example.test',
         );
+    }
+
+    public function testTestSenderUsesVerifiedOwnerAndConfiguredTransportWithQuota(): void
+    {
+        $mailer = $this->createMock(MailerInterface::class);
+        $mailer->expects(self::exactly(3))->method('send')->with(self::callback(static function (RawMessage $message): bool {
+            return $message instanceof Email
+                && $message->getTo()[0]->getAddress() === 'owner@example.test'
+                && $message->getSubject() === '[TEST] Draft'
+                && $message->getHtmlBody() === '<p>Draft</p>'
+                && $message->getTextBody() === 'Draft'
+                && $message->getHeaders()->get('X-Transport')?->getBodyAsString() === 'mailpit';
+        }));
+        $provider = $this->createMock(MailTestRecipientProviderInterface::class);
+        $provider->method('verifiedAddress')->willReturnCallback(static fn (int $id): ?string => $id === 7 ? 'owner@example.test' : null);
+        $sender = $this->testSender($mailer, [$provider]);
+        self::assertTrue($sender->available());
+        $draft = new RenderedMail('Draft', '<p>Draft</p>', 'Draft');
+        for ($i = 0; $i < 3; ++$i) {
+            $sender->send(7, 'en', $draft);
+        }
+        try {
+            $sender->send(7, 'en', $draft);
+            self::fail('Expected quota rejection.');
+        } catch (MailTestSendException $e) {
+            self::assertSame('test_rate_limited', $e->reason);
+            self::assertSame(429, $e->status);
+        }
+        try {
+            $sender->send(8, 'en', $draft);
+            self::fail('Expected unverified address rejection.');
+        } catch (MailTestSendException $e) {
+            self::assertSame('test_recipient_unavailable', $e->reason);
+        }
+    }
+
+    public function testTestSenderFailsClosedWithoutOwner(): void
+    {
+        $mailer = $this->createMock(MailerInterface::class);
+        $mailer->expects(self::never())->method('send');
+        $sender = $this->testSender($mailer, []);
+        self::assertFalse($sender->available());
+        try {
+            $sender->send(7, 'en', new RenderedMail('Draft', '<p>Draft</p>', 'Draft'));
+            self::fail('Expected missing provider rejection.');
+        } catch (MailTestSendException $e) {
+            self::assertSame('test_recipient_unavailable', $e->reason);
+            self::assertSame(409, $e->status);
+        }
+    }
+
+    public function testTransportFailureDoesNotExposeDetailsAndConsumesQuota(): void
+    {
+        $mailer = $this->createMock(MailerInterface::class);
+        $mailer->expects(self::exactly(3))->method('send')->willThrowException(new TransportException('secret diagnostic'));
+        $provider = $this->createMock(MailTestRecipientProviderInterface::class);
+        $provider->method('verifiedAddress')->willReturn('owner@example.test');
+        $sender = $this->testSender($mailer, [$provider]);
+        for ($i = 0; $i < 4; ++$i) {
+            try {
+                $sender->send(7, 'fr', new RenderedMail('Brouillon', '<p>Texte</p>', 'Texte'));
+                self::fail('Expected rejected send.');
+            } catch (MailTestSendException $e) {
+                self::assertSame($i < 3 ? 'test_transport_failed' : 'test_rate_limited', $e->reason);
+                self::assertStringNotContainsString('secret', $e->getMessage());
+            }
+        }
+    }
+
+    private function testSender(MailerInterface $mailer, array $providers): MailTestSender
+    {
+        $translator = new Translator('en');
+        $translator->addLoader('array', new ArrayLoader());
+        foreach (['en', 'fr'] as $locale) {
+            $translator->addResource('array', require dirname(__DIR__, 2).'/translations/mails.'.$locale.'.php', $locale, 'mails');
+        }
+        $factory = new RateLimiterFactory(['id' => 'test', 'policy' => 'sliding_window', 'limit' => 3, 'interval' => '1 minute'], new InMemoryStorage());
+
+        return new MailTestSender($providers, $factory, new ConfiguredMailSender(new MailSender($mailer), $this->settings('sender@example.test', 'SymSvel', 'mailpit')), $translator);
     }
 
     private function settings(?string $email, ?string $name, ?string $transport = null): SettingManager

@@ -24,6 +24,8 @@ use Twig\Environment;
 use SymSvel\Module\Mails\Mail\RegisteredMailRenderer;
 use SymSvel\Module\Mails\Mail\RenderedMail;
 use Symfony\Contracts\Translation\TranslatorInterface;
+use SymSvel\Module\Mails\Mail\MailTestSender;
+use SymSvel\Module\Mails\Mail\MailTestSendException;
 
 #[Route('/apibo/mails', name: 'symsvel_mails_bo_', format: 'json')]
 final readonly class BoMailsController
@@ -43,6 +45,7 @@ final readonly class BoMailsController
         private Environment $twig,
         private RegisteredMailRenderer $registeredRenderer,
         private TranslatorInterface $translator,
+        private ?MailTestSender $testSender = null,
     ) {}
 
     #[Route('/templates', name: 'list', methods: ['GET'])]
@@ -64,7 +67,7 @@ final readonly class BoMailsController
             'variables' => $template->variables,
         ], $this->registry->all());
 
-        return self::reply(['data' => $data, 'appearanceLocales' => $this->appearanceLocales(), 'permissions' => $permissions]);
+        return self::reply(['data' => $data, 'appearanceLocales' => $this->appearanceLocales(), 'permissions' => $permissions, 'testSendAvailable' => $permissions['test:send'] && ($this->testSender?->available() ?? false)]);
     }
 
     #[Route('/templates/{id}/{locale}', name: 'show', requirements: ['id' => '[a-z][a-z0-9_.-]+', 'locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['GET'])]
@@ -227,6 +230,13 @@ final readonly class BoMailsController
     #[Route('/templates/{id}/{locale}/preview', name: 'preview', requirements: ['id' => '[a-z][a-z0-9_.-]+', 'locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['POST'])]
     public function preview(Request $request, string $id, string $locale): JsonResponse
     {
+        $mail = $this->renderTemplateDraft($request, $id, $locale);
+
+        return $mail instanceof JsonResponse ? $mail : self::reply(['data' => get_object_vars($mail)]);
+    }
+
+    private function renderTemplateDraft(Request $request, string $id, string $locale): RenderedMail|JsonResponse
+    {
         if ($denied = $this->authorize($request, 'list')) {
             return $denied;
         }
@@ -250,11 +260,18 @@ final readonly class BoMailsController
             return self::reply(['error' => self::violationData($e)], 422);
         }
 
-        return self::reply(['data' => get_object_vars($mail)]);
+        return $mail;
     }
 
     #[Route('/appearance/{locale}/preview', name: 'appearance_preview', requirements: ['locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['POST'])]
     public function previewAppearance(Request $request, string $locale): JsonResponse
+    {
+        $mail = $this->renderAppearanceDraft($request, $locale);
+
+        return $mail instanceof JsonResponse ? $mail : self::reply(['data' => get_object_vars($mail)]);
+    }
+
+    private function renderAppearanceDraft(Request $request, string $locale): RenderedMail|JsonResponse
     {
         if ($denied = $this->authorize($request, 'list')) {
             return $denied;
@@ -290,7 +307,43 @@ final readonly class BoMailsController
             return self::reply(['error' => self::violationData($e)], 422);
         }
 
-        return self::reply(['data' => get_object_vars($mail)]);
+        return $mail;
+    }
+
+    #[Route('/templates/{id}/{locale}/test-send', name: 'test_send', requirements: ['id' => '[a-z][a-z0-9_.-]+', 'locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['POST'])]
+    public function testSend(Request $request, string $id, string $locale): JsonResponse
+    {
+        return $this->sendTest($request, $locale, fn () => $this->renderTemplateDraft($request, $id, $locale));
+    }
+
+    #[Route('/appearance/{locale}/test-send', name: 'appearance_test_send', requirements: ['locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['POST'])]
+    public function testSendAppearance(Request $request, string $locale): JsonResponse
+    {
+        return $this->sendTest($request, $locale, fn () => $this->renderAppearanceDraft($request, $locale));
+    }
+
+    /** @param callable(): (RenderedMail|JsonResponse) $render */
+    private function sendTest(Request $request, string $locale, callable $render): JsonResponse
+    {
+        $decision = $this->access->check($request, 'mails', 'test:send');
+        if (!$decision->allowed()) {
+            return self::failure($decision->status, $decision->status === 401 ? 'unauthorized' : 'forbidden');
+        }
+        // The same list/edit ACLs and strict JSON/rendering contract as preview.
+        $mail = $render();
+        if ($mail instanceof JsonResponse) {
+            return $mail;
+        }
+        if ($this->testSender === null || !$this->testSender->available() || $decision->actorId === null) {
+            return self::failure(409, 'test_recipient_unavailable');
+        }
+        try {
+            $this->testSender->send($decision->actorId, $locale, $mail);
+        } catch (MailTestSendException $e) {
+            return self::failure($e->status, $e->reason);
+        }
+
+        return self::reply(['status' => 'accepted']);
     }
 
     private function authorize(Request $request, string $action): ?JsonResponse

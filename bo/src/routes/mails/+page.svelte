@@ -202,6 +202,15 @@
       previewKey = key;
     });
   }
+  async function sendTest(): Promise<void> {
+    if (!displayedPreview || !catalogue?.testSendAvailable || !catalogue.permissions['test:send'] || busy || !window.confirm(t('confirmTestSend'))) return;
+    await perform(async () => {
+      await boApi(path() + '/test-send', {
+        method: 'POST', body: JSON.stringify(mode === 'templates' ? draft : appearanceValue)
+      });
+      notice = t('testAccepted');
+    });
+  }
   async function save(): Promise<void> {
     if (!dirty || (mode === 'templates' ? !mayEdit || resetForbidden || problems.length > 0 : !mayAppearance)) return;
     await perform(async () => {
@@ -360,7 +369,16 @@
             <iframe title={t('preview')} sandbox="" referrerpolicy="no-referrer" srcdoc={previewDocument(displayedPreview.html)}></iframe>
           </div>
           <details><summary>{t('text')}</summary><pre>{displayedPreview.text}</pre></details>
-          <Button variant="secondary" onclick={() => { preview = null; }}>{t('closePreview')}</Button>
+          <div class="actions">
+            {#if catalogue.permissions['test:send']}
+              {#if catalogue.testSendAvailable}
+                <Button variant="secondary" onclick={sendTest} disabled={busy}>{t('sendTest')}</Button>
+              {:else}
+                <p>{t('testUnavailable')}</p>
+              {/if}
+            {/if}
+            <Button variant="secondary" onclick={() => { preview = null; }}>{t('closePreview')}</Button>
+          </div>
         </section>
       {/if}
     </section>

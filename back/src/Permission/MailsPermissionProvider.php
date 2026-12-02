@@ -9,7 +9,7 @@ use SymSvel\Module\Acls\Permission\PermissionProviderInterface;
 
 final class MailsPermissionProvider implements PermissionProviderInterface
 {
-    public const ACTIONS = ['list', 'appearance:edit', 'templates:edit', 'templates:reset'];
+    public const ACTIONS = ['list', 'appearance:edit', 'templates:edit', 'templates:reset', 'test:send'];
 
     public function permissions(): iterable
     {

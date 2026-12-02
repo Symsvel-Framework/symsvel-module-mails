@@ -15,3 +15,7 @@ The HTML body offers lightweight visual and source modes. Select text to format,
 ### Preview
 
 Preview displays the current draft, subject and HTML/plain-text versions using fictional data. Nothing is saved or sent. External resources, including the logo, are blocked in the preview to avoid third-party requests. Actual delivery retains them. Fix reported errors before saving.
+
+### Test send
+
+After preview, mails.test:send lets you send a test email to your own verified BO address using the configured transport. Confirm the action; the subject is prefixed [TEST]. No arbitrary recipient or draft persistence. Three attempts per minute per account; check your inbox after acceptance. The feature remains unavailable until the Admins provider is connected.

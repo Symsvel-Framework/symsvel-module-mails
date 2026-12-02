@@ -57,3 +57,7 @@ Le corps HTML dispose d'un mode visuel léger et d'un mode source. Sélectionnez
 ### Prévisualisation
 
 Le bouton Prévisualiser affiche le brouillon, son objet et ses versions HTML/texte avec des données fictives. Aucun enregistrement ou envoi. Les ressources externes (dont le logo) sont bloquées dans l'aperçu pour éviter les requêtes vers des tiers. Le rendu du mail réel les conserve. Corrigez les erreurs signalées avant enregistrement.
+
+### Envoi de test
+
+Après prévisualisation, le droit mails.test:send permet de vous envoyer un e-mail de test à l'adresse vérifiée de votre propre compte BO, via le transport configuré. Confirmez l'action ; l'objet est préfixé [TEST]. Aucun destinataire libre, aucune sauvegarde du brouillon. Trois tentatives par minute et par compte ; vérifiez votre boîte après acceptation. La fonction restera indisponible tant que le fournisseur Admins n'est pas raccordé.

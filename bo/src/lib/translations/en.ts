@@ -4,7 +4,8 @@ export default {
     "list": "View email templates and appearance",
     "appearance_edit": "Edit global email appearance",
     "templates_edit": "Edit email templates",
-    "templates_reset": "Restore native email templates"
+    "templates_reset": "Restore native email templates",
+    "test_send": "Send a test email to oneself"
   },
   "errors": {
     "invalid_request": "Invalid request.",
@@ -30,7 +31,11 @@ export default {
     "invalid_logo_url": "Invalid HTTPS logo URL.",
     "invalid_logo_alt": "Invalid alternative text.",
     "appearance_requires_both_formats": "Provide both HTML and plain text.",
-    "native_document_layout": "This template already owns its layout."
+    "native_document_layout": "This template already owns its layout.",
+    "test_recipient_unavailable": "No verified BO address is available for this send.",
+    "test_rate_limited": "Test send limit reached. Try again in one minute.",
+    "test_transport_failed": "The transport did not accept the test email.",
+    "test_configuration_invalid": "Check the configured sender and transport."
   },
   "heading": "Email customization",
   "intro": "Manage transactional templates and their appearance.",
@@ -102,5 +107,9 @@ export default {
   "visualSelection": "Select simple text within one block, or use source mode.",
   "preview": "Preview",
   "previewHint": "Preview with fictional data. No email sent. External images are blocked in this preview.",
-  "closePreview": "Close preview"
+  "closePreview": "Close preview",
+  "sendTest": "Send me a test email",
+  "confirmTestSend": "Send this fictional draft to the verified address of your BO account?",
+  "testAccepted": "Test email accepted by the transport. Check your inbox.",
+  "testUnavailable": "Test sending unavailable: BO recipient provider not connected."
 } as const;

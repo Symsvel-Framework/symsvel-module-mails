@@ -24,12 +24,24 @@ use SymSvel\Module\Mails\Mail\MailAppearanceManager;
 use SymSvel\Module\Mails\Repository\DoctrineMailAppearanceRepository;
 use SymSvel\Module\Mails\Controller\BoMailsController;
 use SymSvel\Module\Mails\Permission\MailsPermissionProvider;
+use SymSvel\Module\Mails\Mail\MailTestSender;
+use Symfony\Component\DependencyInjection\Reference;
 
 final class MailsBundle extends AbstractBundle
 {
     public function prependExtension(ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         $container->extension('framework', ['translator' => ['paths' => [dirname(__DIR__).'/translations']]]);
+        $container->extension('framework', [
+            'rate_limiter' => [
+                'mails_test_send' => [
+                    'policy' => 'sliding_window',
+                    'limit' => 3,
+                    'interval' => '1 minute',
+                    'lock_factory' => 'lock.factory',
+                ],
+            ],
+        ]);
         $container->extension('doctrine', [
             'orm' => [
                 'mappings' => [
@@ -47,6 +59,9 @@ final class MailsBundle extends AbstractBundle
 
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
+        $builder->register(MailTestSender::class)->setAutowired(true)
+            ->setArgument('$providers', new TaggedIteratorArgument('symsvel.mails.test_recipient_provider'))
+            ->setArgument('$limiter', new Reference('limiter.mails_test_send'));
         $builder->register(MailsPermissionProvider::class)->addTag('symsvel.acls.permission_provider');
         $builder->register(BoMailsController::class)->setAutowired(true)->addTag('controller.service_arguments');
         $builder->register(MailCustomizationRenderer::class);
