@@ -138,3 +138,5 @@ Deux paramètres privés, booléens, non bloquants, avec valeur par défaut 0, s
 ### Correctif de résolution Composer (lot 10A)
 
 La release Settings sélectionnée par ^1.0 ne possède pas encore SettingDefinition::defaultValue. Le contrat est disponible sur Settings/dev, ainsi que les lectures persistées nécessaires à la révocation des autorisations. La branche de travail Mails requiert donc explicitement symsvel-framework/module-settings:dev-dev, sans modifier la stabilité globale de Composer. Les deux valeurs par défaut 0 sont conservées. Avant promotion stable, publier Settings puis remplacer la contrainte par une version minimale stable contenant ces contrats, vérifier la résolution et rejouer les CT sans --dev. Ne pas publier Mails avec la contrainte dev-dev.
+
+L'inventaire canonique Settings trie les paramètres par clé (SORT_STRING), indépendamment de l'ordre de déclaration du provider. Le test vérifie cet ordre exact et le marqueur has_default des deux booléens, sans exposer de valeur.

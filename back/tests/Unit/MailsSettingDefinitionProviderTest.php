@@ -63,7 +63,13 @@ final class MailsSettingDefinitionProviderTest extends TestCase
             static fn (SettingDefinition $definition): string => $definition->key,
             $registry->all(),
         ));
-        self::assertSame(['sender_email', 'sender_name', 'transport', 'app_customization_enabled', 'app_custom_transport_enabled'], array_keys($inventory['modules']['mails']));
+        // SettingInventory sorts its canonical projection, unlike the registry.
+        self::assertSame(['app_custom_transport_enabled', 'app_customization_enabled', 'sender_email', 'sender_name', 'transport'], array_keys($inventory['modules']['mails']));
+        foreach (['app_customization_enabled', 'app_custom_transport_enabled'] as $key) {
+            self::assertSame('boolean', $inventory['modules']['mails'][$key]['type']);
+            self::assertTrue($inventory['modules']['mails'][$key]['has_default']);
+            self::assertArrayNotHasKey('defaultValue', $inventory['modules']['mails'][$key]);
+        }
         self::assertSame('email', $inventory['modules']['mails']['sender_email']['type']);
         self::assertSame('choice', $inventory['modules']['mails']['transport']['type']);
         self::assertArrayHasKey('mailpit', $inventory['modules']['mails']['transport']['choices']);

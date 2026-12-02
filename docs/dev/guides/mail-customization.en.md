@@ -138,3 +138,5 @@ Next: per-account storage and isolation, GDPR lifecycle, explicit App template e
 ### Composer resolution fix (increment 10A)
 
 The Settings release selected by ^1.0 does not yet expose SettingDefinition::defaultValue. Settings/dev provides this contract and the persisted reads needed for revocable permissions. The Mails work branch therefore explicitly requires symsvel-framework/module-settings:dev-dev, without relaxing global Composer stability. Both defaults remain 0. Before stable promotion, release Settings, replace this constraint with a minimum stable version containing these contracts, verify dependency resolution and repeat crash tests without --dev. Do not release Mails with the dev-dev constraint.
+
+The canonical Settings inventory sorts parameter keys (SORT_STRING), independently of provider declaration order. The test verifies this exact order and the has_default marker for both booleans without exposing values.
