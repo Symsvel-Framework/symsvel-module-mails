@@ -44,3 +44,9 @@ SymSvel vous est utile et vous souhaitez me remercier ? **Offrez-moi une bière 
 ## Promotion stable (24/11/2026)
 
 Les contraintes Composer de publication sont stables (`^1.0`), sans modifier le canal `dev`. Publier après les dépendances, leur indexation et les CI vertes. CT stable distinct.
+
+### Dépendance temporaire du chantier App / Temporary App work dependency
+
+Sur feat/native-mail-customization, Settings est requis sur dev-dev pour son contrat de valeurs par défaut et les futures lectures persistées. Avant publication stable, remplacer cette contrainte par la version minimale stable qualifiée.
+
+On feat/native-mail-customization, Settings is required on dev-dev for its default-value contract and upcoming persisted reads. Before a stable release, replace this constraint with the qualified minimum stable version.
