@@ -18,6 +18,10 @@ use SymSvel\Module\Mails\Mail\MailCustomizationRepositoryInterface;
 use SymSvel\Module\Mails\Mail\MailCustomizationRenderer;
 use SymSvel\Module\Mails\Mail\MailCustomizationManager;
 use SymSvel\Module\Mails\Repository\DoctrineMailCustomizationRepository;
+use SymSvel\Module\Mails\Mail\MailAppearanceRepositoryInterface;
+use SymSvel\Module\Mails\Mail\MailAppearanceRenderer;
+use SymSvel\Module\Mails\Mail\MailAppearanceManager;
+use SymSvel\Module\Mails\Repository\DoctrineMailAppearanceRepository;
 
 final class MailsBundle extends AbstractBundle
 {
@@ -41,6 +45,10 @@ final class MailsBundle extends AbstractBundle
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         $builder->register(MailCustomizationRenderer::class);
+        $builder->register(DoctrineMailAppearanceRepository::class)->setAutowired(true);
+        $builder->setAlias(MailAppearanceRepositoryInterface::class, DoctrineMailAppearanceRepository::class);
+        $builder->register(MailAppearanceRenderer::class)->setAutowired(true);
+        $builder->register(MailAppearanceManager::class)->setAutowired(true);
         $builder->register(MailCustomizationManager::class)->setAutowired(true);
         $builder->register(DoctrineMailCustomizationRepository::class)->setAutowired(true);
         $builder->setAlias(MailCustomizationRepositoryInterface::class, DoctrineMailCustomizationRepository::class);

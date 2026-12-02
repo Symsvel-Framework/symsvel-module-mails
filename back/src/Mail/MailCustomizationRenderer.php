@@ -13,6 +13,24 @@ final class MailCustomizationRenderer
     private const TOKEN = '/\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/u';
     private const TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li', 'blockquote', 'h1', 'h2', 'h3', 'div', 'span', 'a'];
 
+    /** Render a static appearance fragment with no access to message variables. */
+    public function renderStaticPart(string $source, string $part): string
+    {
+        if (!in_array($part, ['html', 'text'], true)) {
+            throw new \InvalidArgumentException('Invalid static mail part.');
+        }
+        if (strlen($source) > 65536 || !mb_check_encoding($source, 'UTF-8')
+            || str_contains($source, "\0") || trim($source) === '') {
+            throw new MailCustomizationViolation('invalid_content', $part);
+        }
+        $this->assertSyntax($source, $part);
+        $seen = [];
+
+        return $part === 'html'
+            ? $this->html($source, [], [], $seen)
+            : $this->substitute($source, $part, [], [], $seen);
+    }
+
     public function validate(MailTemplate $template, MailCustomization $customization): void
     {
         $samples = [];

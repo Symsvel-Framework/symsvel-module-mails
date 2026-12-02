@@ -15,6 +15,8 @@ final readonly class RegisteredMailRenderer
         private ?MailCustomizationRepositoryInterface $customizations = null,
         private ?MailCustomizationRenderer $customizationRenderer = null,
         private ?LoggerInterface $logger = null,
+        private ?MailAppearanceRepositoryInterface $appearances = null,
+        private ?MailAppearanceRenderer $appearanceRenderer = null,
     ) {
     }
 
@@ -51,10 +53,29 @@ final readonly class RegisteredMailRenderer
                 }
             }
         }
-        return new RenderedMail(
+        $mail = new RenderedMail(
             trim($override?->subject ?? $this->twig->render($paths['subject'], $variables)),
             $override?->html ?? $this->twig->render($paths['html'], $variables),
             $override?->text ?? $this->twig->render($paths['text'], $variables),
         );
+        if ($this->appearances !== null && $this->appearanceRenderer !== null) {
+            // Use the effective message locale, never its original unsupported request.
+            $appearance = $this->appearances->find($effectiveLocale)
+                ?? ($effectiveLocale !== 'en' ? $this->appearances->find('en') : null);
+            if ($appearance !== null) {
+                try {
+                    return $this->appearanceRenderer->apply($mail, $appearance, $effectiveLocale);
+                } catch (MailCustomizationViolation $violation) {
+                    $this->logger?->warning('mails.appearance.invalid', [
+                        'template_id' => $id,
+                        'locale' => $effectiveLocale,
+                        'reason' => $violation->reason,
+                        'part' => $violation->part,
+                    ]);
+                }
+            }
+        }
+
+        return $mail;
     }
 }

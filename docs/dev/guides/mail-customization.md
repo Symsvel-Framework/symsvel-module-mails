@@ -1,6 +1,6 @@
 # Personnalisation native des e-mails (chantier isolé)
 
-Statut : contrat, persistance et rendu restreint, non livrés. Cette branche prépare le remplacement du projet Mail Custom prévu par l'ADR 0002. L'ADR central et les fournisseurs natifs seront actualisés lors de l'intégration coordonnée, après les releases du socle en cours. Aucun changement dans Back, Core, dev ou main.
+Statut : contrat, persistance, rendu restreint et apparence globale, non livrés. Cette branche prépare le remplacement du projet Mail Custom prévu par l'ADR 0002. L'ADR central et les fournisseurs natifs seront actualisés lors de l'intégration coordonnée, après les releases du socle en cours. Aucun changement dans Back, Core, dev ou main.
 
 ## Contrat des variables
 
@@ -10,7 +10,7 @@ La clé de description suit le format `bo.<module>.<key>` et devra être déclar
 
 ## Périmètre à réaliser
 
-- Apparence globale séparée ; protection des personnalisations lors des mises à jour.
+- Protection et qualification des personnalisations lors des mises à jour.
 - Les conditions métier natives restent sous responsabilité du propriétaire ; un modèle non représentable de façon sûre ne devient pas éditable.
 - BO : liste, variables disponibles/obligatoires traduites, insertion, aperçu, restauration et envoi de test ; ACL natives et séparation du transport.
 - Extension contextuelle explicite, sans notion de tenant dans Mails ; isolation et autorisations métier. Aucune régression Auth, GDPR ou Brevo.
@@ -29,8 +29,18 @@ Tests : migration et persistance réelle SQLite en mémoire, relecture après cl
 
 Les variables disposent d'un type `text` (par défaut) ou `url`. Le moteur de personnalisation accepte uniquement les jetons simples `{{ variable }}`, sans filtre, condition, fonction, inclusion ni exécution Twig. Le propriétaire désigne les parties obligatoires. Pour une URL obligatoire en HTML, seule une ancre avec href égal au jeton URL et un libellé visible compte ; une URL dans un simple texte ne suffit pas. En texte brut et objet, les valeurs ne sont pas échappées en HTML ; les caractères de contrôle dans l'objet sont rejetés.
 
-Le HTML éditable est un sous-ensemble volontairement limité : paragraphes, listes, titres h1-h3, emphase, blocs, sauts de ligne et liens. DOM parse le fragment et le moteur reconstruit uniquement les éléments autorisés et les href HTTP(S) absolus, sans autre attribut, CSS, image, commentaire ou contenu actif. Les valeurs sont échappées et ne sont jamais interprétées une seconde fois. Ce format n'est pas un éditeur HTML libre. Le header/footer et le formatage graphique sont des travaux distincts.
+Le HTML éditable est un sous-ensemble volontairement limité : paragraphes, listes, titres h1-h3, emphase, blocs, sauts de ligne et liens. DOM parse le fragment et le moteur reconstruit uniquement les éléments autorisés et les href HTTP(S) absolus, sans autre attribut, CSS, image, commentaire ou contenu actif. Les valeurs sont échappées et ne sont jamais interprétées une seconde fois. Ce format n'est pas un éditeur HTML libre. Le header/footer et le formatage graphique sont traités séparément au lot 4.
 
 `MailCustomizationManager` valide avec des valeurs exemples non sensibles avant stockage ; ses appelants doivent contrôler les ACL. `RegisteredMailRenderer` revalide avec les valeurs réelles, sélectionne la surcharge de la langue native effective et conserve les parties nulles. En cas de violation, la totalité du modèle natif est rendue, la surcharge reste en base et le logger (si configuré) reçoit un code, la partie, l'identifiant et la langue, jamais le contenu ni les données utilisateur. Les erreurs de stockage ne sont pas masquées. Les templates sans opt-in explicite ne lisent pas le repository.
 
 Les codes de violation sont des identifiants techniques, non des messages à afficher ; leur présentation FR/EN et les tests de dictionnaires seront introduits avec l'API/BO. Auth et GDPR restent inchangés, en particulier le modèle GDPR conditionnel. Les tests incluent les injections, liens absents, échappement, repli atomique, isolation des modèles historiques et rejet avant écriture. La qualification des providers, des alertes, du HTML dans les clients mail et du CT reste nécessaire.
+
+## Apparence globale (lot 4)
+
+Mails possède une table distincte `symsvel_mails_appearance` par langue, déclarée dans le manifeste et créée par la migration `Version20261202081500`. Tous les mails passant par le registre partagent le header/footer HTML et texte, le logo HTTPS avec alternative textuelle et les couleurs d'accent et de fond de leur langue effective. En l'absence de ligne pour cette langue, la ligne EN est utilisée ; en l'absence des deux, le message reste strictement inchangé. Le reset d'une langue supprime sa ligne et rétablit ce comportement. Les couleurs et le logo sont configurés par langue dans ce premier contrat, sans variables liées au destinataire. Une ligne entièrement nulle est supprimée.
+
+`MailAppearanceManager` valide les écritures ; `MailAppearanceRenderer` utilise le même validateur HTML restreint que les modèles, sans variables. Header et footer exigent chacun les deux formats ou aucun. Le logo doit avoir une URL HTTPS absolue et un texte alternatif ; aucune requête réseau ni téléchargement n'est effectué par le serveur. Le client mail peut charger ce logo externe : privilégier une ressource publique maîtrisée et sans tracking. Les couleurs sont exclusivement hexadécimales RGB à six chiffres. Le layout à tables et styles fixes est produit par Mails, sans CSS libre. L'objet et le contenu du message restent intacts ; le texte brut reprend aussi header/footer et alternative du logo.
+
+Les modèles HTML déjà complets (doctype/html/head/body) restent inchangés et sont signalés dans le journal plutôt que d'imbriquer deux documents. Une apparence invalide stockée est conservée, le message rendu sans habillage et un code technique est journalisé sans données personnelles. Ce comportement est indépendant de l'opt-in de personnalisation du modèle. La personnalisation contextuelle et les surcharges individuelles d'apparence ne sont pas encore raccordées. Les ACL, le contrôle des langues autorisées, les traductions BO, le preview et les essais clients mail restent à qualifier.
+
+Tests : migration SQLite réelle, mapping, compilation SQL quatre plateformes, isolation/restauration, rendu des deux formats, fallback EN, absence de variables métier et rejets de contenu actif. Exécution réelle sur les autres SGBD et CT à venir.

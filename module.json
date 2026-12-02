@@ -5,7 +5,8 @@
         "settings": "*"
     },
     "tables": [
-        "symsvel_mails_customizations"
+        "symsvel_mails_customizations",
+        "symsvel_mails_appearance"
     ],
     "components": {
         "back": "back",
