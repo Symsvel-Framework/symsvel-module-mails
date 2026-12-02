@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Request;
 /** Common BO and App JSON contract; no identity or permission decisions. */
 final class MailJsonRequest
 {
-    public static function writePayload(Request $request, array $fields): array|JsonResponse
+    public static function writePayload(#[\SensitiveParameter] Request $request, array $fields): array|JsonResponse
     {
         $payload = self::payload($request, [...$fields, 'revision']);
         if ($payload instanceof JsonResponse) {
@@ -23,7 +23,7 @@ final class MailJsonRequest
         return $payload;
     }
 
-    public static function payload(Request $request, array $fields): array|JsonResponse
+    public static function payload(#[\SensitiveParameter] Request $request, array $fields): array|JsonResponse
     {
         $media = strtolower(trim(explode(';', $request->headers->get('Content-Type', ''))[0]));
         if ($media !== 'application/json') {

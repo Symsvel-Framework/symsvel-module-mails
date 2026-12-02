@@ -7,6 +7,7 @@ namespace SymSvel\Module\Mails\Repository;
 use Doctrine\ORM\EntityManagerInterface;
 use SymSvel\Module\Mails\Entity\AppMailOwner;
 use SymSvel\Module\Mails\Mail\AppSmtpConfiguration;
+use SymSvel\Module\Mails\Mail\AppSmtpUnreadable;
 use SymSvel\Module\Settings\Service\SettingSecretCipher;
 
 /** Encrypted owner-bound envelope; no plaintext configuration in the database. */
@@ -37,7 +38,7 @@ final readonly class AppMailTransportRepository
             $value = new AppSmtpConfiguration($data['host'], $data['port'], $data['username'], $data['password']);
         } catch (\RuntimeException|\InvalidArgumentException|\JsonException) {
             // Do not expose ciphertext, decrypted data, or the underlying exception.
-            throw new \RuntimeException('smtp_configuration_unreadable');
+            throw new AppSmtpUnreadable($row['revision']);
         }
         return ['value' => $value, 'revision' => $row['revision']];
     }
@@ -45,7 +46,11 @@ final readonly class AppMailTransportRepository
     /** Explicit projection: no password, ciphertext, or arbitrary object serialization. */
     public function summary(int $ownerId): array
     {
-        $snapshot = $this->configuration($ownerId);
+        try {
+            $snapshot = $this->configuration($ownerId);
+        } catch (AppSmtpUnreadable $e) {
+            return ['configuration' => null, 'revision' => $e->revision, 'unreadable' => true];
+        }
         $value = $snapshot['value'];
         return [
             'configuration' => $value === null ? null : [
@@ -53,6 +58,7 @@ final readonly class AppMailTransportRepository
                 'hasPassword' => true,
             ],
             'revision' => $snapshot['revision'],
+            'unreadable' => false,
         ];
     }
 

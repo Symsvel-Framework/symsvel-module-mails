@@ -493,11 +493,17 @@ final class AppMailWriteGuardTest extends TestCase
         self::assertNotSame($ciphertext, $db->fetchOne('SELECT configuration FROM symsvel_mails_app_transports WHERE owner_id = 8'));
         $db->update('symsvel_mails_app_transports', ['configuration' => $ciphertext], ['owner_id' => 8]);
         try {
-            $service->read('two');
+            $repository->configuration(8);
             self::fail('Copied ciphertext must fail closed.');
         } catch (\RuntimeException $e) {
             self::assertSame('smtp_configuration_unreadable', $e->getMessage());
         }
+        $unreadable = $service->read('two');
+        self::assertTrue($unreadable['unreadable']);
+        self::assertNull($unreadable['configuration']);
+        self::assertNotNull($unreadable['revision']);
+        $service->replace('two', $unreadable['revision'], null);
+        self::assertNull($service->read('two')['revision']);
         $settings->set(AppMailCustomizationPolicy::TRANSPORT_KEY, '0');
         $settings->flush();
         $this->denied(fn () => $service->read('one'), 'app_custom_transport_disabled');
@@ -506,6 +512,61 @@ final class AppMailWriteGuardTest extends TestCase
         $settings->flush();
         $service->replace('one', $revision, null);
         self::assertNull($service->read('one')['configuration']);
+    }
+
+    public function testTransportHttpContractDoesNotRevealOrActivateCredentials(): void
+    {
+        [$db, $settings] = $this->fixture();
+        $config = ORMSetup::createAttributeMetadataConfiguration([dirname(__DIR__, 2).'/src/Entity'], true);
+        $config->enableNativeLazyObjects(true);
+        $em = new EntityManager($db, $config);
+        $repository = new \SymSvel\Module\Mails\Repository\AppMailTransportRepository($em, new SettingSecretCipher('unit-test-secret'));
+        $identity = new class implements \SymSvel\Module\Mails\Mail\AppMailBearerIdentity {
+            public function resolve(string $rawBearer): ?int { return match ($rawBearer) { str_repeat('A', 43) => 7, str_repeat('B', 43) => 8, default => null }; }
+            public function lockActive(int $ownerId): bool { return in_array($ownerId, [7, 8], true); }
+        };
+        $controller = new \SymSvel\Module\Mails\Controller\AppMailTransportController(
+            new \SymSvel\Module\Mails\Mail\AppMailTransportPreferences(new AppMailWriteGuard($db, $settings, [$identity]), $repository),
+        );
+        $request = static fn (string $method, ?string $bearer, ?array $payload = null) =>
+            \Symfony\Component\HttpFoundation\Request::create('/api/mails/transport', $method, [], [], [], [
+                'HTTP_AUTHORIZATION' => $bearer === null ? '' : 'Bearer '.$bearer,
+                'CONTENT_TYPE' => 'application/json',
+            ], $payload === null ? null : json_encode($payload, JSON_THROW_ON_ERROR));
+        $a = str_repeat('A', 43);
+        $b = str_repeat('B', 43);
+        $payload = ['host' => 'smtp.example.com', 'port' => '587', 'username' => 'login', 'password' => 'fixture-only-secret', 'revision' => null];
+        self::assertSame(401, $controller->show($request('GET', null))->getStatusCode());
+        self::assertSame(401, $controller->show($request('GET', str_repeat('C', 43)))->getStatusCode());
+        self::assertSame(403, $controller->replace($request('PUT', $a, $payload))->getStatusCode());
+        $settings->set(AppMailCustomizationPolicy::CUSTOMIZATION_KEY, '1');
+        $settings->flush();
+        self::assertSame(403, $controller->show($request('GET', $a))->getStatusCode());
+        $settings->set(AppMailCustomizationPolicy::TRANSPORT_KEY, '1');
+        $settings->flush();
+        self::assertSame(400, $controller->replace($request('PUT', $a, $payload + ['owner_id' => 8]))->getStatusCode());
+        self::assertSame(400, $controller->replace($request('PUT', $a, $payload + ['active' => '1']))->getStatusCode());
+        self::assertSame(422, $controller->replace($request('PUT', $a, array_replace($payload, ['password' => null])))->getStatusCode());
+        self::assertSame(422, $controller->replace($request('PUT', $a, array_replace($payload, ['host' => '127.0.0.1'])))->getStatusCode());
+        self::assertSame(422, $controller->replace($request('PUT', $a, array_replace($payload, ['port' => '25'])))->getStatusCode());
+        $response = $controller->replace($request('PUT', $a, $payload));
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['status' => 'updated'], json_decode($response->getContent(), true));
+        $response = $controller->show($request('GET', $a));
+        self::assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        self::assertStringNotContainsString('fixture-only-secret', $response->getContent());
+        $data = json_decode($response->getContent(), true)['data'];
+        self::assertSame(['host' => 'smtp.example.com', 'port' => 587, 'username' => 'login', 'hasPassword' => true], $data['configuration']);
+        self::assertFalse($data['unreadable']);
+        self::assertNull(json_decode($controller->show($request('GET', $b))->getContent(), true)['data']['configuration']);
+        self::assertSame(409, $controller->replace($request('PUT', $a, $payload))->getStatusCode());
+        self::assertSame(409, $controller->reset($request('DELETE', $b, ['revision' => $data['revision']]))->getStatusCode());
+        // A damaged or undecryptable envelope can be removed with its own revision.
+        $db->update('symsvel_mails_app_transports', ['configuration' => 'invalid'], ['owner_id' => 7]);
+        $damaged = json_decode($controller->show($request('GET', $a))->getContent(), true)['data'];
+        self::assertSame(['configuration' => null, 'revision' => $data['revision'], 'unreadable' => true], $damaged);
+        self::assertSame(200, $controller->reset($request('DELETE', $a, ['revision' => $damaged['revision']]))->getStatusCode());
+        self::assertNull($repository->configuration(7)['value']);
     }
 
     private function denied(callable $operation, string $reason): void
