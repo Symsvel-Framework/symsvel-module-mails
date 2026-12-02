@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SymSvel\Module\Mails\Mail;
 
-use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -13,8 +12,8 @@ final readonly class AppMailTestSender
 {
     public function __construct(
         private AppMailWriteGuard $guard,
-        private AppMailPlatformSenderResolver $senderResolver,
-        private MailSender $sender,
+        private AppMailDeliveryResolver $senderResolver,
+        private AppMailDelivery $sender,
         private RateLimiterFactory $accountLimiter,
         private RateLimiterFactory $platformLimiter,
         private TranslatorInterface $translator,
@@ -24,14 +23,14 @@ final readonly class AppMailTestSender
     /** @param callable(int): RenderedMail $render */
     public function send(#[\SensitiveParameter] string $bearer, string $locale, callable $render): void
     {
-        [$recipient, $identity, $mail] = $this->guard->writeForBearer($bearer, function (int $ownerId) use ($render, $locale): array {
+        [$recipient, $identity, $mail] = $this->guard->writeForBearer($bearer, function (int $ownerId, AppMailCustomizationPolicy $policy) use ($render, $locale): array {
             $recipient = $this->mailbox?->verifiedAddress($ownerId);
             if ($recipient === null || filter_var($recipient, FILTER_VALIDATE_EMAIL) === false
                 || str_ends_with(strtolower($recipient), '@example.invalid')) {
                 throw new MailTestSendException('test_recipient_unavailable', 409);
             }
             try {
-                $identity = $this->senderResolver->resolve($ownerId);
+                $identity = $this->senderResolver->resolve($ownerId, $policy);
             } catch (\InvalidArgumentException) {
                 throw new MailTestSendException('test_configuration_invalid', 409);
             }
@@ -45,14 +44,7 @@ final readonly class AppMailTestSender
             return [$recipient, $identity, new RenderedMail($subject, $draft->html, $draft->text)];
         });
 
-        // Release all DB locks before handing off to Symfony Mailer. Use exactly
-        // the named transport and From authorized in the snapshot, not mutable Settings.
-        try {
-            $this->sender->send($mail, $recipient, $identity->identity->email, $identity->identity->name, $identity->transport);
-        } catch (TransportExceptionInterface) {
-            throw new MailTestSendException('test_transport_failed', 503);
-        } catch (\LogicException) {
-            throw new MailTestSendException('test_configuration_invalid', 409);
-        }
+        // Use the exact admitted transport after releasing every DB lock.
+        $this->sender->send($mail, $recipient, $identity);
     }
 }

@@ -379,10 +379,38 @@ final class AppMailWriteGuardTest extends TestCase
         $testTranslator->addLoader('array', new \Symfony\Component\Translation\Loader\ArrayLoader());
         $testTranslator->addResource('array', require dirname(__DIR__, 2).'/translations/mails.en.php', 'en', 'mails');
         $testTranslator->addResource('array', require dirname(__DIR__, 2).'/translations/mails.fr.php', 'fr', 'mails');
+        $config = ORMSetup::createAttributeMetadataConfiguration([dirname(__DIR__, 2).'/src/Entity'], true);
+        $config->enableNativeLazyObjects(true);
+        $smtpStore = new \SymSvel\Module\Mails\Repository\AppMailTransportRepository(new EntityManager($db, $config), new SettingSecretCipher('unit-test-secret'));
+        $proof = new \SymSvel\Module\Mails\Mail\AppMailSenderProof($verification, $mailbox);
+        $deliveryResolver = new \SymSvel\Module\Mails\Mail\AppMailDeliveryResolver(
+            new \SymSvel\Module\Mails\Mail\AppMailPlatformSenderResolver($settings, new \SymSvel\Module\Mails\Mail\MailTransportCatalog(), $store, $proof),
+            new \SymSvel\Module\Mails\Mail\AppMailIndividualSenderResolver($store, $proof, $settings), $smtpStore,
+        );
+        $smtp = $this->createMock(\SymSvel\Module\Mails\Mail\AppSmtpDeliveryInterface::class);
+        $smtp->expects(self::never())->method('send');
+        $businessMailer = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
+        $businessMailer->expects(self::once())->method('send')->willReturnCallback(function ($message) use ($db): void {
+            self::assertFalse($db->isTransactionActive());
+            self::assertSame('Two', $message->getSubject());
+            self::assertSame('platform@example.test', $message->getFrom()[0]->getAddress());
+            self::assertSame('customer@example.test', $message->getTo()[0]->getAddress());
+            self::assertStringContainsString('#445566', $message->getHtmlBody());
+        });
+        $business = new \SymSvel\Module\Mails\Mail\AppContextMailSender($guard, $catalog, $store, $renderer, $deliveryResolver,
+            new \SymSvel\Module\Mails\Mail\AppMailDelivery(new \SymSvel\Module\Mails\Mail\MailSender($businessMailer), $smtp));
+        $business->send(8, 'orders.confirmation', 'de', [], 'customer@example.test');
+        foreach (['auth.app.reset', 'courses.notice'] as $forbidden) {
+            try {
+                $business->send(8, $forbidden, 'en', [], 'customer@example.test');
+                self::fail('Business context must reject unauthorized templates.');
+            } catch (\SymSvel\Module\Mails\Mail\MailCustomizationViolation $e) {
+                self::assertSame('not_found', $e->reason);
+            }
+        }
         $testSender = new \SymSvel\Module\Mails\Mail\AppMailTestSender(
-            $guard,
-            new \SymSvel\Module\Mails\Mail\AppMailPlatformSenderResolver($settings, new \SymSvel\Module\Mails\Mail\MailTransportCatalog(), $store, new \SymSvel\Module\Mails\Mail\AppMailSenderProof($verification, $mailbox)),
-            new \SymSvel\Module\Mails\Mail\MailSender($testMailer),
+            $guard, $deliveryResolver,
+            new \SymSvel\Module\Mails\Mail\AppMailDelivery(new \SymSvel\Module\Mails\Mail\MailSender($testMailer), $smtp),
             $limiter('app-test-account'), $limiter('app-test-platform'), $testTranslator, $mailbox,
         );
         $controller = new \SymSvel\Module\Mails\Controller\AppMailsController(
@@ -628,11 +656,47 @@ final class AppMailWriteGuardTest extends TestCase
         self::assertTrue($state['active']);
         self::assertTrue($state['selected']);
         self::assertSame(409, $controller->testSend($request('POST', $a, $testPayload))->getStatusCode());
+        // Actual contextual test sends use the same selected individual transport.
+        $platformMailer = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
+        $platformMailer->expects(self::once())->method('send')->willReturnCallback(function ($message) use ($db): void {
+            self::assertFalse($db->isTransactionActive());
+            self::assertSame('mailpit', $message->getHeaders()->get('X-Transport')->getBodyAsString());
+        });
+        $settings->set('mails.transport', 'mailpit');
+        $settings->set('mails.app_sender_domains', 'mailpit:example.test');
+        $settings->flush();
+        $proof = new \SymSvel\Module\Mails\Mail\AppMailSenderProof(new \SymSvel\Module\Mails\Repository\AppMailSenderVerification($db), $mailbox);
+        $deliveryResolver = new \SymSvel\Module\Mails\Mail\AppMailDeliveryResolver(
+            new \SymSvel\Module\Mails\Mail\AppMailPlatformSenderResolver($settings, new \SymSvel\Module\Mails\Mail\MailTransportCatalog(), $store, $proof),
+            $senders, $repository,
+        );
+        $contextTests = new \SymSvel\Module\Mails\Mail\AppMailTestSender(
+            $guard, $deliveryResolver,
+            new \SymSvel\Module\Mails\Mail\AppMailDelivery(new \SymSvel\Module\Mails\Mail\MailSender($platformMailer), $delivery),
+            $limiter('context-owner'), $limiter('context-platform'), $translator, $mailbox,
+        );
+        $render = static fn () => new \SymSvel\Module\Mails\Mail\RenderedMail('Sample', '<p>Sample</p>', 'Sample');
+        $contextTests->send($a, 'en', $render);
+        self::assertSame(2, $delivery->calls);
+        // BO can force platform transport; explicit domain authorization still applies.
+        $settings->set(AppMailCustomizationPolicy::TRANSPORT_KEY, '0');
+        $settings->flush();
+        $contextTests->send($a, 'en', $render);
+        self::assertSame(2, $delivery->calls);
+        $settings->set(AppMailCustomizationPolicy::TRANSPORT_KEY, '1');
+        $settings->flush();
         // A concurrent sender change cannot qualify the new sender.
         $delivery->afterSend = fn () => $db->transactional(fn () => $store->replaceSender(7, $store->sender(7)['revision'], new AppMailSenderDraft('owner@example.test', 'Changed')));
         self::assertSame(409, $controller->testSend($request('POST', $a, ['revision' => $data['revision'], 'locale' => 'en']))->getStatusCode());
         self::assertNotSame($store->sender(7)['revision'], $repository->testedSenderRevision(7));
-        self::assertSame(2, $delivery->calls);
+        self::assertSame(3, $delivery->calls);
+        try {
+            $contextTests->send($a, 'en', $render);
+            self::fail('Stale selected SMTP transport must not fall back.');
+        } catch (\SymSvel\Module\Mails\Mail\MailTestSendException $e) {
+            self::assertSame('smtp_test_required', $e->reason);
+        }
+        self::assertSame(3, $delivery->calls);
         $state = json_decode($controller->show($request('GET', $a))->getContent(), true)['data'];
         self::assertFalse($state['qualified']);
         self::assertFalse($state['active']);

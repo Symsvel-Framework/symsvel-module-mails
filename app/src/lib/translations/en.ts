@@ -160,5 +160,17 @@ export default {
   "smtpAbsent": "No individual configuration.",
   "smtpUnreadable": "Configuration cannot be read. Reset it or enter a complete new configuration.",
   "confirmSmtpReset": "Delete the individual SMTP configuration and its credentials?",
-  "smtpRefreshRequired": "Refresh before making another change. The password has been cleared."
+  "smtpRefreshRequired": "Refresh before making another change. The password has been cleared.",
+  "smtpTest": "Test SMTP transport",
+  "smtpActivate": "Activate transport",
+  "smtpDeactivate": "Deactivate transport",
+  "smtpActive": "Individual transport active.",
+  "smtpQualified": "Transport qualified, not activated.",
+  "smtpStale": "Selected transport is no longer qualified. Test again or deactivate it.",
+  "confirmSmtpTest": "Send a test to your verified login address? A successful test requires explicit reactivation.",
+  "confirmSmtpActivate": "Activate this qualified individual SMTP transport?",
+  "confirmSmtpDeactivate": "Return to the authorized platform transport?",
+  "smtpTestAccepted": "SMTP accepted the test message. Activate the transport separately.",
+  "smtpActivated": "Individual transport selected.",
+  "smtpDeactivated": "Individual transport deactivated."
 } as const;

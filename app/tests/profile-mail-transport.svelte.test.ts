@@ -8,9 +8,9 @@ import ProfileMailTab from './ProfileMailTab.svelte';
 
 vi.mock('../../api/session', () => ({ appApi: vi.fn() }));
 const api = vi.mocked(appApi);
-const empty = { configuration: null, revision: null, unreadable: false };
+const empty = { configuration: null, revision: null, unreadable: false, qualified: false, selected: false, active: false };
 const revision = 'a'.repeat(32);
-const summary = { configuration: { host: 'smtp.example.com', port: 465, username: 'login', hasPassword: true }, revision, unreadable: false };
+const summary = { ...empty, configuration: { host: 'smtp.example.com', port: 465, username: 'login', hasPassword: true }, revision };
 beforeEach(() => { api.mockReset(); });
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -80,12 +80,45 @@ describe('Individual transport configuration', () => {
         removed = true;
         return { status: 'reset' };
       }
-      return { data: removed ? empty : { configuration: null, revision, unreadable: true } };
+      return { data: removed ? empty : { ...empty, revision, unreadable: true } };
     });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(ProfileMailTransport, { language: 'en' });
     await expect.element(page.getByRole('alert')).toHaveTextContent('Configuration cannot be read.');
     await page.getByRole('button', { name: 'Restore defaults', exact: true }).click();
     await expect.element(page.getByText('No individual configuration.')).toBeVisible();
+  });
+
+  it('tests, explicitly activates and deactivates using fresh revisions', async () => {
+    let current = { ...summary };
+    let actions = 0;
+    api.mockImplementation(async (path, init) => {
+      if (init?.method === 'POST') {
+        const payload = JSON.parse(String(init.body));
+        expect(payload).toEqual(path.endsWith('/test-send') ? { revision: current.revision, locale: 'en' } : { revision: current.revision });
+        const next = ['b', 'c', 'd'][actions++].repeat(32);
+        if (path.endsWith('/test-send')) current = { ...current, revision: next, qualified: true, selected: false, active: false };
+        else if (path.endsWith('/activate')) current = { ...current, revision: next, selected: true, active: true };
+        else if (path.endsWith('/deactivate')) current = { ...current, revision: next, selected: false, active: false };
+        else throw new Error('Unexpected request');
+        return { status: 'accepted', revision: next };
+      }
+      return { data: current };
+    });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(ProfileMailTransport, { language: 'en' });
+    const test = page.getByRole('button', { name: 'Test SMTP transport', exact: true });
+    const activate = page.getByRole('button', { name: 'Activate transport', exact: true });
+    await expect.element(activate).toBeDisabled();
+    await test.click();
+    expect(actions).toBe(0);
+    confirm.mockReturnValue(true);
+    await test.click();
+    await expect.element(activate).toBeEnabled();
+    await activate.click();
+    await expect.element(page.getByText('Individual transport active.')).toBeVisible();
+    await page.getByRole('button', { name: 'Deactivate transport', exact: true }).click();
+    await expect.element(page.getByText('Transport qualified, not activated.')).toBeVisible();
+    expect(actions).toBe(3);
   });
 });

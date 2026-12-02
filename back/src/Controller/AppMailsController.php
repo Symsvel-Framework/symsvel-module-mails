@@ -260,6 +260,8 @@ final readonly class AppMailsController
             return MailJsonRequest::reply(['error' => self::violation($e)], in_array($e->reason, ['not_found', 'unknown_locale'], true) ? 404 : 422);
         } catch (AppMailVerificationException|\SymSvel\Module\Mails\Mail\MailTestSendException $e) {
             return MailJsonRequest::failure($e->status, $e->reason);
+        } catch (\SymSvel\Module\Mails\Mail\AppSmtpNetworkException $e) {
+            return MailJsonRequest::failure(503, $e->reason);
         }
     }
 

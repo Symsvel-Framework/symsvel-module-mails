@@ -92,6 +92,9 @@ final class MailsBundle extends AbstractBundle
             ->setArgument('$accountLimiter', new Reference('limiter.mails_app_test_account'))
             ->setArgument('$platformLimiter', new Reference('limiter.mails_app_test_platform'));
         $builder->register(\SymSvel\Module\Mails\Mail\AppMailPlatformSenderResolver::class)->setAutowired(true);
+        $builder->register(\SymSvel\Module\Mails\Mail\AppMailDeliveryResolver::class)->setAutowired(true);
+        $builder->register(\SymSvel\Module\Mails\Mail\AppMailDelivery::class)->setAutowired(true);
+        $builder->register(\SymSvel\Module\Mails\Mail\AppContextMailSender::class)->setAutowired(true);
         $builder->register(\SymSvel\Module\Mails\Mail\AppMailVerificationService::class)->setAutowired(true)
             ->setArgument('$accountLimiter', new Reference('limiter.mails_sender_verify_account'))
             ->setArgument('$addressLimiter', new Reference('limiter.mails_sender_verify_address'))

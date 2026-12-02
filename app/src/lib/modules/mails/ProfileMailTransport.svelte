@@ -4,7 +4,7 @@
   import { copy, explain, type CopyKey } from './profile-mails';
 
   type TransportSummary = { host: string; port: 465 | 587; username: string; hasPassword: true };
-  type TransportDetail = { configuration: TransportSummary | null; revision: string | null; unreadable: boolean };
+  type TransportDetail = { configuration: TransportSummary | null; revision: string | null; unreadable: boolean; qualified: boolean; selected: boolean; active: boolean };
   let { language }: { language: string } = $props();
   const t = $derived((key: CopyKey) => copy(language, key));
   let snapshot = $state<TransportDetail | null>(null);
@@ -27,6 +27,9 @@
   async function fetchDetail(): Promise<TransportDetail> {
     const { data } = await appApi<{ data: TransportDetail }>('/api/mails/transport');
     if (!data || typeof data.unreadable !== 'boolean'
+      || typeof data.qualified !== 'boolean' || typeof data.selected !== 'boolean' || typeof data.active !== 'boolean'
+      || (data.active && (!data.qualified || !data.selected))
+      || (data.qualified && data.configuration === null)
       || (data.revision !== null && !/^[a-f0-9]{32}$/.test(data.revision))
       || (data.configuration !== null && (
         typeof data.configuration?.host !== 'string'
@@ -43,7 +46,7 @@
     const value = data.configuration;
     return {
       configuration: value === null ? null : { host: value.host, port: value.port, username: value.username, hasPassword: true },
-      revision: data.revision, unreadable: data.unreadable
+      revision: data.revision, unreadable: data.unreadable, qualified: data.qualified, selected: data.selected, active: data.active
     };
   }
   function apply(value: TransportDetail): void {
@@ -96,6 +99,21 @@
       await afterWrite('restored');
     });
   }
+  async function transportAction(action: 'test-send' | 'activate' | 'deactivate'): Promise<void> {
+    if (!editable || dirty || !snapshot?.revision) return;
+    if (action === 'test-send' && !snapshot.configuration) return;
+    if (action === 'activate' && (!snapshot.qualified || snapshot.active)) return;
+    if (action === 'deactivate' && !snapshot.selected) return;
+    const message = action === 'test-send' ? 'confirmSmtpTest' : action === 'activate' ? 'confirmSmtpActivate' : 'confirmSmtpDeactivate';
+    if (!window.confirm(t(message))) return;
+    const revision = snapshot.revision;
+    await perform(async () => {
+      needsRefresh = true;
+      const body = action === 'test-send' ? { revision, locale: language.toLowerCase().startsWith('fr') ? 'fr' : 'en' } : { revision };
+      await appApi('/api/mails/transport/' + action, { method: 'POST', body: JSON.stringify(body) });
+      await afterWrite(action === 'test-send' ? 'smtpTestAccepted' : action === 'activate' ? 'smtpActivated' : 'smtpDeactivated');
+    });
+  }
   export function hasUnsavedChanges(): boolean { return dirty; }
   export function isBusy(): boolean { return busy; }
   onMount(() => { void refresh(); return () => { password = ''; }; });
@@ -112,6 +130,9 @@
   {#if snapshot && needsRefresh && !busy}<p role="status">{t('smtpRefreshRequired')}</p>{/if}
   {#if snapshot}
     {#if snapshot.unreadable}<p role="alert">{t('smtpUnreadable')}</p>
+    {:else if snapshot.active}<p>{t('smtpActive')}</p>
+    {:else if snapshot.selected}<p role="alert">{t('smtpStale')}</p>
+    {:else if snapshot.qualified}<p>{t('smtpQualified')}</p>
     {:else if snapshot.configuration}<p>{t('smtpStored')}</p>
     {:else}<p>{t('smtpAbsent')}</p>{/if}
     <form onsubmit={save}>
@@ -132,6 +153,17 @@
         <button type="button" disabled={!editable || snapshot.revision === null} onclick={reset}>{t('reset')}</button>
       </div>
     </form>
+    {#if snapshot.revision !== null}
+      <div class="actions">
+        {#if snapshot.configuration}
+          <button type="button" disabled={!editable || dirty} onclick={() => transportAction('test-send')}>{t('smtpTest')}</button>
+          <button type="button" disabled={!editable || dirty || !snapshot.qualified || snapshot.active} onclick={() => transportAction('activate')}>{t('smtpActivate')}</button>
+        {/if}
+        {#if snapshot.selected}
+          <button type="button" disabled={!editable || dirty} onclick={() => transportAction('deactivate')}>{t('smtpDeactivate')}</button>
+        {/if}
+      </div>
+    {/if}
   {/if}
 </section>
 
