@@ -1,0 +1,51 @@
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import { page } from 'vitest/browser';
+import { appApi } from '../../api/session';
+import { ApiError } from '../../api/client';
+import ProfileMailTab from './ProfileMailTab.svelte';
+import extension from './ProfileTab';
+
+vi.mock('../../api/session', () => ({ appApi: vi.fn() }));
+const api = vi.mocked(appApi);
+const catalogue = { data: [], appearanceLocales: ['en', 'fr'], customTransportEnabled: false };
+beforeEach(() => { api.mockReset(); });
+afterEach(() => { vi.restoreAllMocks(); });
+
+describe('Optional native mail profile tab', () => {
+  it('only declares availability after an authorized catalogue response', async () => {
+    expect(extension.id).toBe('mails');
+    expect(extension.title('fr')).toBe('E-mails');
+    expect(extension.title('de')).toBe('Emails');
+    api.mockRejectedValueOnce(new ApiError('Forbidden', 403, 'app_customization_disabled'));
+    expect(await extension.available()).toBe(false);
+    api.mockResolvedValueOnce(catalogue);
+    expect(await extension.available()).toBe(true);
+  });
+
+  it('keeps unsaved sender data until the user accepts switching sections', async () => {
+    api.mockImplementation(async (path) => {
+      if (path === '/api/mails/templates') return catalogue;
+      if (path === '/api/mails/sender') return { data: { customization: null, revision: null, verified: false } };
+      if (path === '/api/mails/appearance/en') return { data: {
+        locale: 'en', revision: null, customization: null, effective: null, inherited: false, violation: null
+      } };
+      throw new Error('Unexpected request');
+    });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(ProfileMailTab, { language: 'en' });
+    await page.getByLabelText('Sender name').fill('Uncommitted shop');
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    expect(confirm).toHaveBeenCalledOnce();
+    await expect.element(page.getByLabelText('Sender name')).toHaveValue('Uncommitted shop');
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    confirm.mockReturnValue(true);
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    await expect.element(page.getByLabelText('Accent color (#RRGGBB)')).toBeVisible();
+    await page.getByRole('button', { name: 'Templates', exact: true }).click();
+    await expect.element(page.getByText('No registered templates.')).toBeVisible();
+    expect(api.mock.calls.every(([, options]) => options?.method === undefined)).toBe(true);
+  });
+});

@@ -126,6 +126,9 @@
       previewKey = key;
     });
   }
+  // Public lifecycle contract for the profile tab; no draft leaves this component.
+  export function hasUnsavedChanges(): boolean { return dirty; }
+  export function isBusy(): boolean { return busy; }
   onMount(() => { void reload(); });
 </script>
 

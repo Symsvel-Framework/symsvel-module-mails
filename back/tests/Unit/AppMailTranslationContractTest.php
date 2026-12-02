@@ -18,6 +18,11 @@ final class AppMailTranslationContractTest extends TestCase
         }
         self::assertSame(array_keys($dictionaries['en']['errors']), array_keys($dictionaries['fr']['errors']));
         self::assertSame(array_keys($dictionaries['en']), array_keys($dictionaries['fr']));
+        foreach (['profileHeading', 'profileIntro', 'profileSections', 'operationPending'] as $key) {
+            foreach ($dictionaries as $dictionary) {
+                self::assertNotEmpty($dictionary[$key]);
+            }
+        }
         foreach (['sender', 'senderIntro', 'senderEmail', 'senderName', 'verified', 'unverified', 'verify',
             'verificationCode', 'confirmVerification', 'save', 'reset', 'refresh', 'refreshRequired',
             'verificationRequestFailed', 'platformTransport', 'customTransportAllowed'] as $key) {

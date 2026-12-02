@@ -127,5 +127,9 @@ export default {
   "accentColor": "Couleur d’accent (#RRGGBB)",
   "backgroundColor": "Couleur de fond (#RRGGBB)",
   "confirmAppearanceReset": "Restaurer l’apparence par défaut ?",
-  "clearField": "Vider le champ"
+  "clearField": "Vider le champ",
+  "profileHeading": "Préférences e-mails",
+  "profileIntro": "Personnalisez votre expéditeur, votre apparence et les modèles autorisés par la plateforme.",
+  "profileSections": "Sections des préférences e-mails",
+  "operationPending": "Une opération est en cours. Terminez-la avant de changer de section."
 } as const;
