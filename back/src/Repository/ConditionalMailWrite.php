@@ -12,18 +12,34 @@ use SymSvel\Module\Mails\Mail\MailRevisionConflict;
 final class ConditionalMailWrite
 {
     /**
-     * @param array<string, string> $key
+     * @param array<string, int|string> $key
      * @param array<string, string|null>|null $values Null removes the override.
      */
     public static function replace(Connection $connection, string $table, array $key, ?string $revision, ?array $values): void
     {
-        if ($revision !== null && !preg_match('/^[a-f0-9]{32}$/D', $revision)) {
-            throw new \InvalidArgumentException('Invalid mail revision.');
-        }
-        // PostgreSQL would invalidate an outer transaction after a duplicate insert.
-        // Own the write boundary rather than swallowing that failure inside a caller transaction.
         if ($connection->isTransactionActive()) {
             throw new \LogicException('Mail conditional writes require an independent transaction boundary.');
+        }
+        self::write($connection, $table, $key, $revision, $values);
+    }
+
+    /**
+     * App owner/settings locks are held by the caller. A failed CAS must escape
+     * the callback so that the enclosing transaction is rolled back, including
+     * PostgreSQL duplicate-key failures. Never continue a failed transaction.
+     */
+    public static function replaceInTransaction(Connection $connection, string $table, array $key, ?string $revision, ?array $values): void
+    {
+        if (!$connection->isTransactionActive()) {
+            throw new \LogicException('App mail conditional writes require an active transaction.');
+        }
+        self::write($connection, $table, $key, $revision, $values);
+    }
+
+    private static function write(Connection $connection, string $table, array $key, ?string $revision, ?array $values): void
+    {
+        if ($revision !== null && !preg_match('/^[a-f0-9]{32}$/D', $revision)) {
+            throw new \InvalidArgumentException('Invalid mail revision.');
         }
         if ($revision === null) {
             if ($values === null) {

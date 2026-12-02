@@ -110,6 +110,6 @@ final readonly class AppMailPreferencesRepository
 
     private function replace(string $table, array $key, ?string $revision, ?array $value): void
     {
-        ConditionalMailWrite::replace($this->entityManager->getConnection(), $table, $key, $revision, $value);
+        ConditionalMailWrite::replaceInTransaction($this->entityManager->getConnection(), $table, $key, $revision, $value);
     }
 }

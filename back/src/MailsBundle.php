@@ -66,6 +66,9 @@ final class MailsBundle extends AbstractBundle
         $builder->register(BoMailsController::class)->setAutowired(true)->addTag('controller.service_arguments');
         $builder->register(MailCustomizationRenderer::class);
         $builder->register(\SymSvel\Module\Mails\Repository\AppMailPreferencesRepository::class)->setAutowired(true);
+        $builder->register(\SymSvel\Module\Mails\Mail\AppMailWriteGuard::class)->setAutowired(true)
+            ->setArgument('$accounts', new TaggedIteratorArgument('symsvel.mails.app_account_lock'))
+            ->setArgument('$connection', new Reference('doctrine.dbal.default_connection'));
         $builder->register(DoctrineMailAppearanceRepository::class)->setAutowired(true);
         $builder->setAlias(MailAppearanceRepositoryInterface::class, DoctrineMailAppearanceRepository::class);
         $builder->register(MailAppearanceRenderer::class)->setAutowired(true);

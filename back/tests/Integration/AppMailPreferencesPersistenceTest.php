@@ -66,29 +66,35 @@ final class AppMailPreferencesPersistenceTest extends TestCase
             $one = new AppMailPreferencesRepository($emA);
             $two = new AppMailPreferencesRepository($emB);
             $id = 'orders.confirmation';
+            try {
+                $one->replaceSender(1, null, new AppMailSenderDraft('unfenced@example.test'));
+                self::fail('Unfenced write must fail.');
+            } catch (\LogicException $e) {
+                self::assertStringContainsString('active transaction', $e->getMessage());
+            }
             self::assertNull($one->template(1, $id, 'en')['value']);
-            $one->replaceTemplate(1, $id, 'en', null, new MailCustomization('One'));
-            $two->replaceTemplate(2, $id, 'en', null, new MailCustomization('Two'));
-            $one->replaceTemplate(1, $id, 'fr', null, new MailCustomization('Un'));
-            $one->replaceTemplate(1, 'orders.shipped', 'en', null, new MailCustomization('Shipped'));
-            $one->replaceAppearance(1, 'en', null, new MailAppearance(accentColor: '#112233'));
-            $two->replaceAppearance(2, 'en', null, new MailAppearance(accentColor: '#445566'));
-            $one->replaceAppearance(1, 'fr', null, new MailAppearance(accentColor: '#778899'));
-            $one->replaceSender(1, null, new AppMailSenderDraft('one@example.test', 'One'));
-            $two->replaceSender(2, null, new AppMailSenderDraft('two@example.test', 'Two'));
+            $a->transactional(fn () => $one->replaceTemplate(1, $id, 'en', null, new MailCustomization('One')));
+            $b->transactional(fn () => $two->replaceTemplate(2, $id, 'en', null, new MailCustomization('Two')));
+            $a->transactional(fn () => $one->replaceTemplate(1, $id, 'fr', null, new MailCustomization('Un')));
+            $a->transactional(fn () => $one->replaceTemplate(1, 'orders.shipped', 'en', null, new MailCustomization('Shipped')));
+            $a->transactional(fn () => $one->replaceAppearance(1, 'en', null, new MailAppearance(accentColor: '#112233')));
+            $b->transactional(fn () => $two->replaceAppearance(2, 'en', null, new MailAppearance(accentColor: '#445566')));
+            $a->transactional(fn () => $one->replaceAppearance(1, 'fr', null, new MailAppearance(accentColor: '#778899')));
+            $a->transactional(fn () => $one->replaceSender(1, null, new AppMailSenderDraft('one@example.test', 'One')));
+            $b->transactional(fn () => $two->replaceSender(2, null, new AppMailSenderDraft('two@example.test', 'Two')));
 
             $template = $two->template(1, $id, 'en')['revision'];
             $appearance = $two->appearance(1, 'en')['revision'];
             $sender = $two->sender(1)['revision'];
             self::assertNotSame($template, $two->template(2, $id, 'en')['revision']);
-            $one->replaceTemplate(1, $id, 'en', $template, new MailCustomization('Updated'));
-            $one->replaceAppearance(1, 'en', $appearance, new MailAppearance(accentColor: '#AABBCC'));
-            $one->replaceSender(1, $sender, new AppMailSenderDraft('new@example.test', 'New'));
-            $this->conflict(fn () => $two->replaceTemplate(1, $id, 'en', $template, new MailCustomization()));
-            $this->conflict(fn () => $two->replaceAppearance(1, 'en', $appearance, new MailAppearance()));
-            $this->conflict(fn () => $two->replaceSender(1, $sender, new AppMailSenderDraft()));
-            $this->conflict(fn () => $two->replaceSender(1, null, new AppMailSenderDraft('other@example.test')));
-            $this->conflict(fn () => $two->replaceTemplate(2, $id, 'en', $template, new MailCustomization('Wrong owner')));
+            $a->transactional(fn () => $one->replaceTemplate(1, $id, 'en', $template, new MailCustomization('Updated')));
+            $a->transactional(fn () => $one->replaceAppearance(1, 'en', $appearance, new MailAppearance(accentColor: '#AABBCC')));
+            $a->transactional(fn () => $one->replaceSender(1, $sender, new AppMailSenderDraft('new@example.test', 'New')));
+            $this->conflict(fn () => $b->transactional(fn () => $two->replaceTemplate(1, $id, 'en', $template, new MailCustomization())));
+            $this->conflict(fn () => $b->transactional(fn () => $two->replaceAppearance(1, 'en', $appearance, new MailAppearance())));
+            $this->conflict(fn () => $b->transactional(fn () => $two->replaceSender(1, $sender, new AppMailSenderDraft())));
+            $this->conflict(fn () => $b->transactional(fn () => $two->replaceSender(1, null, new AppMailSenderDraft('other@example.test'))));
+            $this->conflict(fn () => $b->transactional(fn () => $two->replaceTemplate(2, $id, 'en', $template, new MailCustomization('Wrong owner'))));
             self::assertSame('Updated', $two->template(1, $id, 'en')['value']->subject);
             self::assertSame('Un', $two->template(1, $id, 'fr')['value']->subject);
             self::assertSame('Two', $two->template(2, $id, 'en')['value']->subject);
