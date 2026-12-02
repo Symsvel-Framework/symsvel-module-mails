@@ -74,6 +74,12 @@ final class NativeAppMailBridgeTest extends TestCase
         });
         $resolver = new AuthenticatedTokenResolver(new AccessTokenVerifier($lookup), $principals);
         $bridge = new AuthAppMailIdentity($resolver, [$provider]);
+        $mailboxes = new \SymSvel\Module\Auth\Identity\ContextPasswordResetIdentity([
+            new \SymSvel\Module\Users\Auth\UserPasswordResetIdentity($db),
+        ]);
+        $mailbox = new \SymSvel\Module\Mails\Integration\AuthAppVerifiedMailbox($mailboxes);
+        self::assertSame('owner@example.test', $mailbox->verifiedAddress(7));
+        self::assertNull($mailbox->verifiedAddress(8));
         self::assertSame(7, $bridge->resolve($raw));
         self::assertNull($bridge->resolve($bo));
         self::assertNull($bridge->resolve('invalid'));

@@ -34,6 +34,15 @@ final class MailsBundle extends AbstractBundle
         $container->extension('framework', ['translator' => ['paths' => [dirname(__DIR__).'/translations']]]);
         $container->extension('framework', [
             'rate_limiter' => [
+                'mails_sender_verify_account' => [
+                    'policy' => 'sliding_window', 'limit' => 3, 'interval' => '1 hour', 'lock_factory' => 'lock.factory',
+                ],
+                'mails_sender_verify_address' => [
+                    'policy' => 'sliding_window', 'limit' => 3, 'interval' => '1 hour', 'lock_factory' => 'lock.factory',
+                ],
+                'mails_sender_verify_platform' => [
+                    'policy' => 'sliding_window', 'limit' => 100, 'interval' => '1 hour', 'lock_factory' => 'lock.factory',
+                ],
                 'mails_test_send' => [
                     'policy' => 'sliding_window',
                     'limit' => 3,
@@ -59,6 +68,11 @@ final class MailsBundle extends AbstractBundle
 
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
+        $builder->register(\SymSvel\Module\Mails\Mail\AppMailSenderProof::class)->setAutowired(true);
+        $builder->register(\SymSvel\Module\Mails\Mail\AppMailVerificationService::class)->setAutowired(true)
+            ->setArgument('$accountLimiter', new Reference('limiter.mails_sender_verify_account'))
+            ->setArgument('$addressLimiter', new Reference('limiter.mails_sender_verify_address'))
+            ->setArgument('$platformLimiter', new Reference('limiter.mails_sender_verify_platform'));
         $builder->register(MailTestSender::class)->setAutowired(true)
             ->setArgument('$providers', new TaggedIteratorArgument('symsvel.mails.test_recipient_provider'))
             ->setArgument('$limiter', new Reference('limiter.mails_test_send'));
@@ -84,6 +98,10 @@ final class MailsBundle extends AbstractBundle
                     ->setArgument('$providers', new TaggedIteratorArgument('symsvel.auth.identity_provider'))
                     ->addTag('symsvel.mails.app_account_lock');
             }
+        }
+        if (class_exists(\SymSvel\Module\Auth\Identity\ContextPasswordResetIdentity::class)) {
+            $builder->register(\SymSvel\Module\Mails\Integration\AuthAppVerifiedMailbox::class)->setAutowired(true);
+            $builder->setAlias(\SymSvel\Module\Mails\Mail\AppVerifiedMailbox::class, \SymSvel\Module\Mails\Integration\AuthAppVerifiedMailbox::class);
         }
         $builder->register(DoctrineMailAppearanceRepository::class)->setAutowired(true);
         $builder->setAlias(MailAppearanceRepositoryInterface::class, DoctrineMailAppearanceRepository::class);

@@ -1,3 +1,8 @@
 <?php
 
-return ['preview.subject' => 'Exemple de message', 'preview.body' => 'Ceci est un exemple de message.', 'preview.link' => 'Ouvrir le lien', 'test.subject' => '[TEST] %subject%'];
+return ['preview.subject' => 'Exemple de message', 'preview.body' => 'Ceci est un exemple de message.', 'preview.link' => 'Ouvrir le lien', 'test.subject' => '[TEST] %subject%',
+    'sender_verification.subject' => 'Confirmez votre adresse e-mail expéditrice',
+    'sender_verification.intro' => 'Pour confirmer votre adresse e-mail expéditrice, copiez le code suivant dans les paramètres e-mails de votre compte connecté.',
+    'sender_verification.expiry' => 'Ce code expire après 30 minutes et ne peut être utilisé qu’une seule fois.',
+    'sender_verification.ignore' => 'Si vous n’avez pas demandé cette confirmation, ignorez ce message. Ne communiquez pas le code.',
+];

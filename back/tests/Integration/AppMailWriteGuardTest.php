@@ -150,6 +150,83 @@ final class AppMailWriteGuardTest extends TestCase
         self::assertNull($store->sender(8)['value']);
     }
 
+    public function testVerificationServiceUsesOnlyGlobalTransportAndCurrentDraft(): void
+    {
+        [$db, $settings, $account, $store] = $this->fixture();
+        foreach ([
+            AppMailCustomizationPolicy::CUSTOMIZATION_KEY => '1',
+            'mails.sender_email' => 'platform@example.test',
+            'mails.sender_name' => 'Platform',
+            'mails.transport' => 'mailpit',
+        ] as $key => $value) {
+            $settings->set($key, $value);
+        }
+        $settings->flush();
+        $identity = new class implements \SymSvel\Module\Mails\Mail\AppMailBearerIdentity {
+            public function resolve(string $rawBearer): ?int { return $rawBearer === 'valid' ? 7 : null; }
+            public function lockActive(int $ownerId): bool { return $ownerId === 7; }
+        };
+        $guard = new AppMailWriteGuard($db, $settings, [$identity]);
+        $verification = new \SymSvel\Module\Mails\Repository\AppMailSenderVerification($db);
+        $mailbox = new class implements \SymSvel\Module\Mails\Mail\AppVerifiedMailbox {
+            public ?string $email = 'login@example.test';
+            public function verifiedAddress(int $ownerId): ?string { return $ownerId === 7 ? $this->email : null; }
+        };
+        $proof = new \SymSvel\Module\Mails\Mail\AppMailSenderProof($verification, $mailbox);
+        $mailer = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
+        $messages = [];
+        $mailer->expects(self::exactly(3))->method('send')->willReturnCallback(function ($message) use (&$messages, $db): void {
+            self::assertFalse($db->isTransactionActive());
+            self::assertSame('platform@example.test', $message->getFrom()[0]->getAddress());
+            self::assertSame('candidate@example.test', $message->getTo()[0]->getAddress());
+            self::assertSame('mailpit', $message->getHeaders()->get('X-Transport')->getBodyAsString());
+            $messages[] = $message;
+        });
+        $translator = new \Symfony\Component\Translation\Translator('en');
+        $translator->addLoader('array', new \Symfony\Component\Translation\Loader\ArrayLoader());
+        foreach (['en', 'fr'] as $locale) {
+            $translator->addResource('array', require dirname(__DIR__, 2).'/translations/mails.'.$locale.'.php', $locale, 'mails');
+        }
+        $limiter = static fn (string $id, int $limit) => new \Symfony\Component\RateLimiter\RateLimiterFactory(
+            ['id' => $id, 'policy' => 'sliding_window', 'limit' => $limit, 'interval' => '1 hour'],
+            new \Symfony\Component\RateLimiter\Storage\InMemoryStorage(),
+        );
+        $service = new \SymSvel\Module\Mails\Mail\AppMailVerificationService(
+            $guard, $store, $verification, $proof,
+            $limiter('account', 3), $limiter('address', 3), $limiter('platform', 100),
+            new \SymSvel\Module\Mails\Mail\ConfiguredMailSender(new \SymSvel\Module\Mails\Mail\MailSender($mailer), $settings),
+            $translator,
+        );
+        $guard->write(7, fn () => $store->replaceSender(7, null, new AppMailSenderDraft('login@example.test')));
+        self::assertSame('already_verified', $service->request('valid', $store->sender(7)['revision'], 'fr'));
+        self::assertTrue($proof->isVerified(7, 'login@example.test'));
+        $mailbox->email = 'changed@example.test';
+        self::assertFalse($proof->isVerified(7, 'login@example.test'));
+        $guard->write(7, fn () => $store->replaceSender(7, $store->sender(7)['revision'], new AppMailSenderDraft('candidate@example.test')));
+        $this->denied(fn () => $service->request('invalid', $store->sender(7)['revision'], 'fr'), 'app_account_unavailable');
+        for ($i = 0; $i < 3; ++$i) {
+            self::assertSame('accepted', $service->request('valid', $store->sender(7)['revision'], $i === 0 ? 'fr' : 'de'));
+        }
+        self::assertSame('Confirmez votre adresse e-mail expéditrice', $messages[0]->getSubject());
+        self::assertSame('Confirm your sender email address', $messages[2]->getSubject());
+        try {
+            $service->request('valid', $store->sender(7)['revision'], 'en');
+            self::fail('Expected verification quota.');
+        } catch (\SymSvel\Module\Mails\Mail\AppMailVerificationException $e) {
+            self::assertSame(429, $e->status);
+            self::assertSame('sender_verification_rate_limited', $e->reason);
+        }
+        $extract = static function ($message): string {
+            preg_match('/^[A-Za-z0-9_-]{43}$/m', $message->getTextBody(), $found);
+            return $found[0];
+        };
+        self::assertFalse($service->confirm('valid', $extract($messages[0])));
+        self::assertTrue($service->confirm('valid', $extract($messages[2])));
+        self::assertFalse($service->confirm('valid', $extract($messages[2])));
+        self::assertTrue($proof->isVerified(7, 'candidate@example.test'));
+        self::assertFalse($proof->isVerified(8, 'candidate@example.test'));
+    }
+
     private function denied(callable $operation, string $reason): void
     {
         try {

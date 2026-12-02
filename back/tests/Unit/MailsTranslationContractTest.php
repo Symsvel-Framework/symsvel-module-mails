@@ -50,7 +50,7 @@ final class MailsTranslationContractTest extends TestCase
         $en = require dirname(__DIR__, 2).'/translations/mails.en.php';
         $fr = require dirname(__DIR__, 2).'/translations/mails.fr.php';
         self::assertSame(array_keys($en), array_keys($fr));
-        foreach (['preview.subject', 'preview.body', 'preview.link', 'test.subject'] as $key) {
+        foreach (['preview.subject', 'preview.body', 'preview.link', 'test.subject', 'sender_verification.subject', 'sender_verification.intro', 'sender_verification.expiry', 'sender_verification.ignore'] as $key) {
             self::assertNotEmpty($en[$key]);
             self::assertNotEmpty($fr[$key]);
         }
