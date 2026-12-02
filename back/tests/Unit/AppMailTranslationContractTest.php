@@ -17,6 +17,14 @@ final class AppMailTranslationContractTest extends TestCase
             $dictionaries[$locale] = json_decode(substr($source, strlen('export default '), -strlen(' as const;')), true, 32, JSON_THROW_ON_ERROR);
         }
         self::assertSame(array_keys($dictionaries['en']['errors']), array_keys($dictionaries['fr']['errors']));
+        self::assertSame(array_keys($dictionaries['en']), array_keys($dictionaries['fr']));
+        foreach (['sender', 'senderIntro', 'senderEmail', 'senderName', 'verified', 'unverified', 'verify',
+            'verificationCode', 'confirmVerification', 'save', 'reset', 'refresh', 'refreshRequired',
+            'verificationRequestFailed', 'platformTransport', 'customTransportAllowed'] as $key) {
+            foreach ($dictionaries as $dictionary) {
+                self::assertNotEmpty($dictionary[$key]);
+            }
+        }
         foreach (['unauthorized', 'invalid_request', 'unsupported_media_type', 'not_found', 'unknown_locale',
             'revision_conflict', 'invalid_sender', 'app_customization_disabled', 'app_custom_transport_disabled',
             'sender_address_required', 'sender_verification_rate_limited', 'sender_verification_delivery_failed',

@@ -113,3 +113,42 @@ jobs:
           npm run lint
           npm run build
           npm run test:unit -- --run
+
+  app-integration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout App host on dev
+        uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-app
+          ref: dev
+          path: assembled-app
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: assembled-app/package-lock.json
+      - name: Assemble Mails App component like Tooling
+        run: |
+          mkdir -p assembled-app/src/lib/modules/mails assembled-app/src/lib/translations/mails
+          cp app/src/lib/modules/mails/*.ts app/src/lib/modules/mails/*.svelte assembled-app/src/lib/modules/mails/
+          cp app/src/lib/translations/*.ts assembled-app/src/lib/translations/mails/
+          cp app/tests/profile-mails.svelte.test.ts assembled-app/src/lib/modules/mails/
+      - name: Install App dependencies
+        working-directory: assembled-app
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        working-directory: assembled-app
+        run: npx playwright install --with-deps chromium
+      - name: Match App formatting conventions
+        working-directory: assembled-app
+        run: npm run format
+      - name: Validate assembled App Mails
+        working-directory: assembled-app
+        run: |
+          npm run check
+          npm run lint
+          npm run build
+          npm run test:unit -- --run
