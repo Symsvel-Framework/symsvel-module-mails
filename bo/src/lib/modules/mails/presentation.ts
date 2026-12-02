@@ -45,9 +45,27 @@ export function appearanceDraft(value: Appearance | null): Appearance {
 export function insertAt(source: string, value: string, start: number, end: number): string {
   return source.slice(0, start) + value + source.slice(end);
 }
-export function variableToken(variable: Variable, part: Part, label: string): string {
+export function linkMarkup(href: string, label: string, asButton = false): string {
+  const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return '<a href="' + escape(href) + '"' + (asButton ? ' data-mail-button="true"' : '') + '>' + escape(label) + '</a>';
+}
+export function variableToken(variable: Variable, part: Part, label: string, asButton = false): string {
   const token = '{{ ' + variable.name + ' }}';
-  return part === 'html' && variable.kind === 'url' ? '<a href="' + token + '">' + label.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</a>' : token;
+  return part === 'html' && variable.kind === 'url' ? linkMarkup(token, label, asButton) : token;
+}
+/** UI convenience only: the server still parses and validates the whole fragment. */
+export function linkAtSelection(source: string, start: number, end: number): {start: number; end: number; markup: string} | null {
+  const links = [...source.matchAll(/<a\s+href=(?:"[^"]*"|'[^']*')(?:\s+data-mail-button="true")?\s*>[\s\S]*?<\/a\s*>/gi)];
+  for (const match of links) {
+    const from = match.index ?? 0;
+    const to = from + match[0].length;
+    if (start >= from && end <= to && start < to && end > from) return {start: from, end: to, markup: match[0]};
+  }
+  return null;
+}
+export function changeLinkPresentation(markup: string, asButton: boolean): string {
+  return markup.replace(/^<a\s+href=(?:"[^"]*"|'[^']*')(?:\s+data-mail-button="true")?\s*>/i, opening =>
+    opening.replace(/\s+data-mail-button="true"(?=\s*>$)/i, '').replace(/\s*>$/, asButton ? ' data-mail-button="true">' : '>'));
 }
 /** Advisory checks only; the server parses HTML and enforces the full contract. */
 export function draftViolations(draft: Content, variables: Variable[]): Violation[] {

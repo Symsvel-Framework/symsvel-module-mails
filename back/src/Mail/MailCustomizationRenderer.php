@@ -14,7 +14,7 @@ final class MailCustomizationRenderer
     private const TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li', 'blockquote', 'h1', 'h2', 'h3', 'div', 'span', 'a'];
 
     /** Render a static appearance fragment with no access to message variables. */
-    public function renderStaticPart(string $source, string $part): string
+    public function renderStaticPart(string $source, string $part, ?string $accent = null): string
     {
         if (!in_array($part, ['html', 'text'], true)) {
             throw new \InvalidArgumentException('Invalid static mail part.');
@@ -27,7 +27,7 @@ final class MailCustomizationRenderer
         $seen = [];
 
         return $part === 'html'
-            ? $this->html($source, [], [], $seen)
+            ? $this->html($source, [], [], $seen, $accent)
             : $this->substitute($source, $part, [], [], $seen);
     }
 
@@ -41,7 +41,7 @@ final class MailCustomizationRenderer
     }
 
     /** @param array<string, scalar|null> $variables */
-    public function render(MailTemplate $template, MailCustomization $customization, array $variables): MailCustomization
+    public function render(MailTemplate $template, MailCustomization $customization, array $variables, ?string $accent = null): MailCustomization
     {
         if (!$template->isCustomizable()) {
             throw new MailCustomizationViolation('template_not_editable');
@@ -64,7 +64,7 @@ final class MailCustomizationRenderer
             $seen = [];
             $this->assertSyntax($source, $part);
             $result = $part === 'html'
-                ? $this->html($source, $definitions, $variables, $seen)
+                ? $this->html($source, $definitions, $variables, $seen, $accent)
                 : $this->substitute($source, $part, $definitions, $variables, $seen);
             if ($part === 'subject' && preg_match('/[\x00-\x1f\x7f]/', $result)) {
                 throw new MailCustomizationViolation('invalid_subject', $part);
@@ -135,7 +135,7 @@ final class MailCustomizationRenderer
         }
     }
 
-    private function html(string $source, array $definitions, array $variables, array &$seen): string
+    private function html(string $source, array $definitions, array $variables, array &$seen, ?string $accent): string
     {
         $doc = new \DOMDocument('1.0', 'UTF-8');
         $loaded = $doc->loadHTML('<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>'.$source.'</body></html>', LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
@@ -145,7 +145,7 @@ final class MailCustomizationRenderer
         }
         $result = '';
         foreach ($body->childNodes as $node) {
-            $result .= $this->node($node, $definitions, $variables, $seen);
+            $result .= $this->node($node, $definitions, $variables, $seen, $accent);
         }
         if (trim(strip_tags($result)) === '') {
             throw new MailCustomizationViolation('invalid_content', 'html');
@@ -154,7 +154,7 @@ final class MailCustomizationRenderer
         return $result;
     }
 
-    private function node(\DOMNode $node, array $definitions, array $variables, array &$seen): string
+    private function node(\DOMNode $node, array $definitions, array $variables, array &$seen, ?string $accent): string
     {
         if ($node instanceof \DOMText) {
             return $this->escape($this->substitute($node->nodeValue ?? '', 'html', $definitions, $variables, $seen));
@@ -164,7 +164,8 @@ final class MailCustomizationRenderer
         }
         $tag = $node->tagName;
         foreach ($node->attributes as $attribute) {
-            if ($tag !== 'a' || $attribute->name !== 'href') {
+            if ($tag !== 'a' || ($attribute->name !== 'href'
+                && !($attribute->name === 'data-mail-button' && $attribute->value === 'true'))) {
                 throw new MailCustomizationViolation('invalid_html_attribute', 'html');
             }
         }
@@ -185,10 +186,13 @@ final class MailCustomizationRenderer
             }
             $this->assertUrl($href, $linkVariable);
             $attributes = ' href="'.$this->escape($href).'"';
+            if ($node->hasAttribute('data-mail-button')) {
+                $attributes .= ' style="'.MailActionButton::style($accent).'"';
+            }
         }
         $content = '';
         foreach ($node->childNodes as $child) {
-            $content .= $this->node($child, $definitions, $variables, $seen);
+            $content .= $this->node($child, $definitions, $variables, $seen, $accent);
         }
         if ($tag === 'a') {
             $label = html_entity_decode(strip_tags($content), ENT_QUOTES | ENT_HTML5, 'UTF-8');

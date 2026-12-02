@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copy, errorCopy, contentDraft, appearanceDraft, draftViolations, variableToken, insertAt, type Variable } from './presentation';
+import { copy, errorCopy, contentDraft, appearanceDraft, draftViolations, variableToken, insertAt, linkMarkup, linkAtSelection, changeLinkPresentation, type Variable } from './presentation';
 
 const url: Variable = {name: 'resetUrl', kind: 'url', requiredIn: ['html', 'text'], descriptionKey: 'bo.auth.mail.reset_url'};
 describe('Mails editor presentation', () => {
@@ -22,5 +22,23 @@ describe('Mails editor presentation', () => {
     expect(variableToken(url, 'html', 'A & B')).toBe('<a href="{{ resetUrl }}">A &amp; B</a>');
     expect(variableToken(url, 'text', 'A')).toBe('{{ resetUrl }}');
     expect(insertAt('abc', 'x', 1, 2)).toBe('axc');
+  });
+});
+
+describe('Action links', () => {
+  it('creates a button only in HTML, preserves text tokens and escapes labels', () => {
+    expect(variableToken(url, 'html', 'Open & go', true)).toBe('<a href="{{ resetUrl }}" data-mail-button="true">Open &amp; go</a>');
+    expect(variableToken(url, 'text', 'Open', true)).toBe('{{ resetUrl }}');
+    expect(linkMarkup('https://example.test/a?x=1&y=2', '<Go>', true)).toBe('<a href="https://example.test/a?x=1&amp;y=2" data-mail-button="true">&lt;Go&gt;</a>');
+  });
+  it('changes an existing link without changing the URL or label', () => {
+    const link = '<a href="{{ resetUrl }}">Reset</a>';
+    const source = '<p>' + link + '</p>';
+    const found = linkAtSelection(source, 15, 15);
+    expect(found?.markup).toBe(link);
+    const button = changeLinkPresentation(link, true);
+    expect(button).toBe('<a href="{{ resetUrl }}" data-mail-button="true">Reset</a>');
+    expect(changeLinkPresentation(button, false)).toBe(link);
+    expect(linkAtSelection(source, 0, 0)).toBeNull();
   });
 });

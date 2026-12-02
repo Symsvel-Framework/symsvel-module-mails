@@ -83,5 +83,16 @@ export default {
   "formatItalic": "Italic",
   "formatList": "List",
   "formatText": "Text",
-  "languageUnavailable": "No language available"
+  "languageUnavailable": "No language available",
+  "formatUnderline": "Underline",
+  "formatOrderedList": "Numbered list",
+  "addLink": "Add link",
+  "convertButton": "Convert to button",
+  "convertLink": "Convert to link",
+  "selectLink": "Place the cursor inside a link or select it.",
+  "linkLabel": "Link text",
+  "linkUrl": "URL or URL variable",
+  "asButton": "Display as button",
+  "insertLink": "Insert link",
+  "insertButton": "Insert as button"
 } as const;

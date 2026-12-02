@@ -85,7 +85,7 @@ final readonly class MailAppearanceRenderer
             if (($html === null) !== ($text === null)) {
                 throw new MailCustomizationViolation('appearance_requires_both_formats', $part);
             }
-            $fragments[$part.'Html'] = $html === null ? null : $this->restricted->renderStaticPart($html, 'html');
+            $fragments[$part.'Html'] = $html === null ? null : $this->restricted->renderStaticPart($html, 'html', $appearance->accentColor);
             $fragments[$part.'Text'] = $text === null ? null : $this->restricted->renderStaticPart($text, 'text');
         }
 

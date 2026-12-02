@@ -11,7 +11,7 @@
   import { uiLanguage } from '../../../../api/locales';
   import {
     parts, appearanceFields, copy, errorCopy, variableDescription, templateName, localeName,
-    contentDraft, appearanceDraft, insertAt, variableToken, draftViolations, sameDraft,
+    contentDraft, appearanceDraft, insertAt, variableToken, draftViolations, sameDraft, linkMarkup, linkAtSelection, changeLinkPresentation,
     type Catalogue, type Detail, type AppearanceDetail, type Content, type Appearance,
     type Part, type Variable, type CopyKey
   } from '../../presentation';
@@ -28,6 +28,10 @@
   let draft = $state<Content>(contentDraft(null));
   let appearanceValue = $state<Appearance>(appearanceDraft(null));
   let target = $state<Part>('html');
+  let linkLabel = $state('');
+  let linkUrl = $state('');
+  let linkAsButton = $state(false);
+  let linkEditor = $state(false);
   let subjectInput = $state<HTMLInputElement>();
   let htmlInput = $state<HTMLTextAreaElement>();
   let textInput = $state<HTMLTextAreaElement>();
@@ -65,6 +69,10 @@
   async function loadDetail(): Promise<void> {
     detail = null;
     appearance = null;
+    linkLabel = '';
+    linkUrl = '';
+    linkAsButton = false;
+    linkEditor = false;
     draft = contentDraft(null);
     appearanceValue = appearanceDraft(null);
     if (!locale || (mode === 'templates' && !selected)) return;
@@ -128,15 +136,36 @@
     input?.focus();
     input?.setSelectionRange(start + value.length, start + value.length);
   }
-  function addVariable(variable: Variable): void {
-    void insert(variableToken(variable, target, copy(locale, 'linkText')));
+  function addVariable(variable: Variable, asButton = false): void {
+    void insert(variableToken(variable, target, copy(locale, 'linkText'), asButton));
   }
-  function addFormat(tag: 'p' | 'strong' | 'em' | 'ul'): void {
+  function insertLink(): void {
+    if (!linkLabel.trim() || !linkUrl.trim()) return;
+    void insert(linkMarkup(linkUrl.trim(), linkLabel.trim(), linkAsButton), 'html');
+    linkLabel = '';
+    linkUrl = '';
+    linkEditor = false;
+  }
+  async function convertLink(asButton: boolean): Promise<void> {
+    if (!mayEdit || busy || draft.html === null || !htmlInput) return;
+    const found = linkAtSelection(draft.html, htmlInput.selectionStart, htmlInput.selectionEnd);
+    if (!found) {
+      error = t('selectLink');
+      return;
+    }
+    const next = changeLinkPresentation(found.markup, asButton);
+    draft.html = insertAt(draft.html, next, found.start, found.end);
+    error = '';
+    await tick();
+    htmlInput.focus();
+    htmlInput.setSelectionRange(found.start, found.start + next.length);
+  }
+  function addFormat(tag: 'p' | 'strong' | 'em' | 'u' | 'ul' | 'ol'): void {
     const source = draft.html ?? '';
     const start = htmlInput?.selectionStart ?? source.length;
     const end = htmlInput?.selectionEnd ?? start;
     const content = source.slice(start, end) || copy(locale, 'formatText');
-    void insert(tag === 'ul' ? '<ul><li>' + content + '</li></ul>' : '<' + tag + '>' + content + '</' + tag + '>', 'html');
+    void insert(tag === 'ul' || tag === 'ol' ? '<' + tag + '><li>' + content + '</li></' + tag + '>' : '<' + tag + '>' + content + '</' + tag + '>', 'html');
   }
   async function save(): Promise<void> {
     if (!dirty || (mode === 'templates' ? !mayEdit || resetForbidden || problems.length > 0 : !mayAppearance)) return;
@@ -202,8 +231,23 @@
                       <Button variant="secondary" onclick={() => addFormat('p')} disabled={busy}>{t('formatParagraph')}</Button>
                       <Button variant="secondary" onclick={() => addFormat('strong')} disabled={busy}>{t('formatBold')}</Button>
                       <Button variant="secondary" onclick={() => addFormat('em')} disabled={busy}>{t('formatItalic')}</Button>
+                      <Button variant="secondary" onclick={() => addFormat('u')} disabled={busy}>{t('formatUnderline')}</Button>
                       <Button variant="secondary" onclick={() => addFormat('ul')} disabled={busy}>{t('formatList')}</Button>
+                      <Button variant="secondary" onclick={() => addFormat('ol')} disabled={busy}>{t('formatOrderedList')}</Button>
+                      <Button variant="secondary" onclick={() => { linkEditor = !linkEditor; }} disabled={busy}>{t('addLink')}</Button>
+                      <Button variant="secondary" onclick={() => convertLink(true)} disabled={busy}>{t('convertButton')}</Button>
+                      <Button variant="secondary" onclick={() => convertLink(false)} disabled={busy}>{t('convertLink')}</Button>
                     </div>
+                    {#if linkEditor}
+                      <div class="field">
+                        <label for="mail-link-label">{t('linkLabel')}</label>
+                        <input id="mail-link-label" bind:value={linkLabel} disabled={busy}/>
+                        <label for="mail-link-url">{t('linkUrl')}</label>
+                        <input id="mail-link-url" bind:value={linkUrl} disabled={busy}/>
+                        <label class="inherit"><input type="checkbox" bind:checked={linkAsButton} disabled={busy}/> {t('asButton')}</label>
+                        <Button variant="secondary" onclick={insertLink} disabled={busy || !linkLabel.trim() || !linkUrl.trim()}>{t('insertLink')}</Button>
+                      </div>
+                    {/if}
                   {/if}
                   <textarea id="mail-html" rows="10" bind:this={htmlInput} value={draft.html ?? detail.native.html} oninput={event => draft.html = event.currentTarget.value} onfocus={() => target = 'html'} readonly={!mayEdit || draft.html === null || busy}></textarea>
                 {:else}
@@ -223,7 +267,12 @@
                 <code>{'{{ ' + variable.name + ' }}'}</code>
                 <small>{variableDescription(language, variable)}</small>
                 <small>{variable.kind === null ? t('unknownRequirement') : variable.requiredIn.length ? t('required') + ' : ' + variable.requiredIn.map(part => t(part)).join(', ') : t('optional')}</small>
-                {#if mayEdit}<Button variant="secondary" disabled={busy || draft[target] === null} onclick={() => addVariable(variable)}>{t('insert')} {t(target)}</Button>{/if}
+                {#if mayEdit}
+                  <Button variant="secondary" disabled={busy || draft[target] === null} onclick={() => addVariable(variable)}>{t('insert')} {t(target)}</Button>
+                  {#if target === 'html' && variable.kind === 'url'}
+                    <Button variant="secondary" disabled={busy || draft.html === null} onclick={() => addVariable(variable, true)}>{t('insertButton')}</Button>
+                  {/if}
+                {/if}
               </div>
             {:else}<p>{t('noVariables')}</p>{/each}
           </aside>

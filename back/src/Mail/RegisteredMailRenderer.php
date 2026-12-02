@@ -36,12 +36,30 @@ final readonly class RegisteredMailRenderer
         if ($expected !== $actual) {
             throw new \InvalidArgumentException(sprintf('Invalid variables for mail template: %s', $id));
         }
+        $appearance = null;
+        if ($this->appearances !== null && $this->appearanceRenderer !== null) {
+            $appearance = $this->appearances->find($effectiveLocale)
+                ?? ($effectiveLocale !== 'en' ? $this->appearances->find('en') : null);
+            if ($appearance !== null) {
+                try {
+                    $this->appearanceRenderer->validate($appearance);
+                } catch (MailCustomizationViolation $violation) {
+                    $this->logger?->warning('mails.appearance.invalid', [
+                        'template_id' => $id,
+                        'locale' => $effectiveLocale,
+                        'reason' => $violation->reason,
+                        'part' => $violation->part,
+                    ]);
+                    $appearance = null;
+                }
+            }
+        }
         $override = null;
         if ($template->isCustomizable() && $this->customizations !== null && $this->customizationRenderer !== null) {
             $stored = $this->customizations->find($id, $effectiveLocale);
             if ($stored !== null) {
                 try {
-                    $override = $this->customizationRenderer->render($template, $stored, $variables);
+                    $override = $this->customizationRenderer->render($template, $stored, $variables, $appearance?->accentColor);
                 } catch (MailCustomizationViolation $violation) {
                     // Preserve the override for repair. Never log content or runtime values.
                     $this->logger?->warning('mails.customization.invalid', [
@@ -58,21 +76,16 @@ final readonly class RegisteredMailRenderer
             $override?->html ?? $this->twig->render($paths['html'], $variables),
             $override?->text ?? $this->twig->render($paths['text'], $variables),
         );
-        if ($this->appearances !== null && $this->appearanceRenderer !== null) {
-            // Use the effective message locale, never its original unsupported request.
-            $appearance = $this->appearances->find($effectiveLocale)
-                ?? ($effectiveLocale !== 'en' ? $this->appearances->find('en') : null);
-            if ($appearance !== null) {
-                try {
-                    return $this->appearanceRenderer->apply($mail, $appearance, $effectiveLocale);
-                } catch (MailCustomizationViolation $violation) {
-                    $this->logger?->warning('mails.appearance.invalid', [
-                        'template_id' => $id,
-                        'locale' => $effectiveLocale,
-                        'reason' => $violation->reason,
-                        'part' => $violation->part,
-                    ]);
-                }
+        if ($appearance !== null && $this->appearanceRenderer !== null) {
+            try {
+                return $this->appearanceRenderer->apply($mail, $appearance, $effectiveLocale);
+            } catch (MailCustomizationViolation $violation) {
+                $this->logger?->warning('mails.appearance.invalid', [
+                    'template_id' => $id,
+                    'locale' => $effectiveLocale,
+                    'reason' => $violation->reason,
+                    'part' => $violation->part,
+                ]);
             }
         }
 
