@@ -24,6 +24,7 @@ use SymSvel\Module\Mails\Mail\MailSender;
 use SymSvel\Module\Mails\Mail\RenderedMail;
 use SymSvel\Module\Settings\Service\SettingManager;
 use SymSvel\Module\Mails\Mail\MailTestSender;
+use SymSvel\Module\Mails\Mail\MailSenderIdentity;
 use SymSvel\Module\Mails\Mail\MailTestRecipientProviderInterface;
 use SymSvel\Module\Mails\Mail\MailTestSendException;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
@@ -163,6 +164,38 @@ final class ConfiguredMailSenderTest extends TestCase
         $factory = new RateLimiterFactory(['id' => 'test', 'policy' => 'sliding_window', 'limit' => 3, 'interval' => '1 minute'], new InMemoryStorage());
 
         return new MailTestSender($providers, $factory, new ConfiguredMailSender(new MailSender($mailer), $this->settings('sender@example.test', 'SymSvel', 'mailpit')), $translator);
+    }
+
+    public function testContextualSenderUsesExplicitIdentityAndConfiguredTransport(): void
+    {
+        // A contextual sender must not depend on, or replace, the global identity.
+        $settings = $this->settings(null, null, 'mailpit');
+        $mailer = $this->createMock(MailerInterface::class);
+        $mailer->expects(self::exactly(2))->method('send')->with(self::callback(static function (RawMessage $message): bool {
+            return $message instanceof Email
+                && in_array($message->getFrom()[0]->getAddress(), ['centre-a@example.test', 'centre-b@example.test'], true)
+                && $message->getTo()[0]->getAddress() === 'student@example.test'
+                && $message->getHeaders()->get('X-Transport')?->getBodyAsString() === 'mailpit';
+        }));
+        $sender = new ConfiguredMailSender(new MailSender($mailer), $settings);
+        $mail = new RenderedMail('Course', '<p>Course</p>', 'Course');
+        $sender->sendForContext($mail, 'student@example.test', new MailSenderIdentity('centre-a@example.test', 'Centre A'));
+        $sender->sendForContext($mail, 'student@example.test', new MailSenderIdentity('centre-b@example.test', 'Centre B'));
+    }
+
+    public function testContextualSenderRejectsUnconfiguredTransport(): void
+    {
+        $mailer = $this->createMock(MailerInterface::class);
+        $mailer->expects(self::never())->method('send');
+        $sender = new ConfiguredMailSender(new MailSender($mailer), $this->settings(null, null));
+        $this->expectException(\LogicException::class);
+        $sender->sendForContext(new RenderedMail('Course', '<p>Course</p>', 'Course'), 'student@example.test', new MailSenderIdentity('centre@example.test'));
+    }
+
+    public function testContextualSenderIdentityRejectsHeaderInjection(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new MailSenderIdentity('centre@example.test', "Centre\r\nBcc: other@example.test");
     }
 
     private function settings(?string $email, ?string $name, ?string $transport = null): SettingManager

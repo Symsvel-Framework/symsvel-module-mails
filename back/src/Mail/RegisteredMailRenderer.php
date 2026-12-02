@@ -29,13 +29,7 @@ final readonly class RegisteredMailRenderer
         if ($paths === null) {
             throw new \InvalidArgumentException(sprintf('No locale available for mail template: %s', $id));
         }
-        $expected = $template->variables;
-        $actual = array_keys($variables);
-        sort($expected);
-        sort($actual);
-        if ($expected !== $actual) {
-            throw new \InvalidArgumentException(sprintf('Invalid variables for mail template: %s', $id));
-        }
+        $this->assertVariables($template, $variables);
         $appearance = null;
         if ($this->appearances !== null && $this->appearanceRenderer !== null) {
             $appearance = $this->appearances->find($effectiveLocale)
@@ -111,6 +105,53 @@ final readonly class RegisteredMailRenderer
         $mail = $this->compose($paths, $variables, $override);
 
         return $appearance === null ? $mail : $appearanceRenderer->apply($mail, $appearance, $locale);
+    }
+
+    /**
+     * Business modules resolve and authorize their own context before invoking Mails.
+     * An explicit context never reads the installation-wide customization stores.
+     * Invalid content fails closed, rather than silently sending another identity.
+     *
+     * @param array<string, scalar|null> $variables
+     */
+    public function renderForContext(MailRenderContext $context, array $variables): RenderedMail
+    {
+        $template = $this->registry->get($context->templateId);
+        $paths = $template->locales[$context->locale] ?? throw new MailCustomizationViolation('unknown_locale');
+        if (!$template->isCustomizable()) {
+            throw new MailCustomizationViolation('template_not_editable');
+        }
+        $this->assertVariables($template, $variables);
+        $restricted = $this->customizationRenderer ?? new MailCustomizationRenderer();
+        $appearanceRenderer = $this->appearanceRenderer ?? new MailAppearanceRenderer($restricted);
+        $appearanceRenderer->validate($context->appearance);
+        $override = $restricted->render($template, $context->customization, $variables, $context->appearance->accentColor);
+        $mail = $this->compose($paths, $variables, $override);
+
+        return $appearanceRenderer->apply($mail, $context->appearance, $context->locale);
+    }
+
+    /** Preview the same explicit snapshot using synthetic variables. */
+    public function previewForContext(MailRenderContext $context): RenderedMail
+    {
+        $template = $this->registry->get($context->templateId);
+        if (!$template->isCustomizable()) {
+            throw new MailCustomizationViolation('template_not_editable');
+        }
+        $restricted = $this->customizationRenderer ?? new MailCustomizationRenderer();
+
+        return $this->renderForContext($context, $restricted->sampleVariables($template, $context->locale));
+    }
+
+    private function assertVariables(MailTemplate $template, array $variables): void
+    {
+        $expected = $template->variables;
+        $actual = array_keys($variables);
+        sort($expected);
+        sort($actual);
+        if ($expected !== $actual) {
+            throw new \InvalidArgumentException(sprintf('Invalid variables for mail template: %s', $template->id));
+        }
     }
 
     private function compose(array $paths, array $variables, ?MailCustomization $override): RenderedMail

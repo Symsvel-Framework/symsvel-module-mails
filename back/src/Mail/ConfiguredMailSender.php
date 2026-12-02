@@ -28,6 +28,20 @@ final readonly class ConfiguredMailSender
             throw new \LogicException('Mail sender address is not configured.');
         }
 
+        $this->sendUsingConfiguredTransport($mail, $recipient, $email, $name);
+    }
+
+    /**
+     * The calling module must authorize and verify the sender and recipient.
+     * Reuses the installation transport, never accepts a DSN or credentials.
+     */
+    public function sendForContext(RenderedMail $mail, string $recipient, MailSenderIdentity $identity): void
+    {
+        $this->sendUsingConfiguredTransport($mail, $recipient, $identity->email, $identity->name);
+    }
+
+    private function sendUsingConfiguredTransport(RenderedMail $mail, string $recipient, string $email, string $name): void
+    {
         $transport = trim((string) $this->settings->get('mails.transport'));
         if (!($this->transports ?? new MailTransportCatalog())->has($transport)) {
             throw new \LogicException('Mail transport is not selected or is no longer registered.');
