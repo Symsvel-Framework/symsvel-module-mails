@@ -82,6 +82,7 @@ final class MailsBundle extends AbstractBundle
             ->setArgument('$limiter', new Reference('limiter.mails_test_send'));
         $builder->register(MailsPermissionProvider::class)->addTag('symsvel.acls.permission_provider');
         $builder->register(BoMailsController::class)->setAutowired(true)->addTag('controller.service_arguments');
+        $builder->register(\SymSvel\Module\Mails\Controller\AppMailsController::class)->setAutowired(true)->addTag('controller.service_arguments');
         $builder->register(MailCustomizationRenderer::class);
         $builder->register(\SymSvel\Module\Mails\Repository\AppMailPreferencesRepository::class)->setAutowired(true);
         $builder->register(\SymSvel\Module\Mails\Repository\AppMailSenderVerification::class)

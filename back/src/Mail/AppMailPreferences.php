@@ -49,7 +49,17 @@ final readonly class AppMailPreferences
     {
         return $this->guard->writeForBearer($bearer, function (int $ownerId) use ($locale): array {
             $this->assertAppearanceLocale($ownerId, $locale);
-            return $this->repository->appearance($ownerId, $locale);
+            $snapshot = $this->repository->appearance($ownerId, $locale);
+            $effective = $snapshot['value'] ?? ($locale !== 'en' ? $this->repository->appearance($ownerId, 'en')['value'] : null);
+            $violation = null;
+            if ($effective !== null) {
+                try {
+                    $this->appearanceRenderer->validate($effective);
+                } catch (MailCustomizationViolation $e) {
+                    $violation = ['code' => $e->reason, 'part' => $e->part, 'variable' => $e->variable];
+                }
+            }
+            return [...$snapshot, 'effective' => $effective, 'violation' => $violation];
         });
     }
 

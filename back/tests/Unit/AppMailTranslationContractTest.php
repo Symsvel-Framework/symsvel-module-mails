@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SymSvel\Module\Mails\Tests\Unit;
+
+use PHPUnit\Framework\TestCase;
+
+final class AppMailTranslationContractTest extends TestCase
+{
+    public function testAppMachineErrorsHaveBilingualTranslations(): void
+    {
+        $dictionaries = [];
+        foreach (['en', 'fr'] as $locale) {
+            $source = trim(file_get_contents(dirname(__DIR__, 3).'/app/src/lib/translations/'.$locale.'.ts'));
+            self::assertMatchesRegularExpression('/^export default \{.*\} as const;$/s', $source);
+            $dictionaries[$locale] = json_decode(substr($source, strlen('export default '), -strlen(' as const;')), true, 32, JSON_THROW_ON_ERROR);
+        }
+        self::assertSame(array_keys($dictionaries['en']['errors']), array_keys($dictionaries['fr']['errors']));
+        foreach (['unauthorized', 'invalid_request', 'unsupported_media_type', 'not_found', 'unknown_locale',
+            'revision_conflict', 'invalid_sender', 'app_customization_disabled', 'app_custom_transport_disabled',
+            'sender_address_required', 'sender_verification_rate_limited', 'sender_verification_delivery_failed',
+            'sender_verification_configuration_invalid', 'sender_verification_invalid', 'missing_required_variable',
+            'invalid_html_element', 'sender_not_authorized', 'sender_domain_not_authorized'] as $code) {
+            foreach ($dictionaries as $dictionary) {
+                self::assertNotEmpty($dictionary['errors'][$code]);
+            }
+        }
+    }
+}

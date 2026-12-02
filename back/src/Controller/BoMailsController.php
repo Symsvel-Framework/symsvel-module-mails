@@ -413,43 +413,12 @@ final readonly class BoMailsController
 
     private static function writePayload(Request $request, array $fields): array|JsonResponse
     {
-        $payload = self::payload($request, [...$fields, 'revision']);
-        if ($payload instanceof JsonResponse) {
-            return $payload;
-        }
-        if ($payload['revision'] !== null && !preg_match('/^[a-f0-9]{32}$/D', $payload['revision'])) {
-            return self::failure(400, 'invalid_request');
-        }
-
-        return $payload;
+        return MailJsonRequest::writePayload($request, $fields);
     }
 
     private static function payload(Request $request, array $fields): array|JsonResponse
     {
-        $media = strtolower(trim(explode(';', $request->headers->get('Content-Type', ''))[0]));
-        if ($media !== 'application/json') {
-            return self::failure(415, 'unsupported_media_type');
-        }
-        $raw = $request->getContent();
-        if (strlen($raw) > 524288) {
-            return self::failure(400, 'invalid_request');
-        }
-        try {
-            $decoded = json_decode($raw, true, 8, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            return self::failure(400, 'invalid_request');
-        }
-        if (!is_array($decoded) || array_is_list($decoded) || count($decoded) !== count($fields)
-            || array_diff(array_keys($decoded), $fields) !== []) {
-            return self::failure(400, 'invalid_request');
-        }
-        foreach ($decoded as $value) {
-            if ($value !== null && (!is_string($value) || strlen($value) > 65536)) {
-                return self::failure(400, 'invalid_request');
-            }
-        }
-
-        return $decoded;
+        return MailJsonRequest::payload($request, $fields);
     }
 
     private static function violationData(MailCustomizationViolation $e): array

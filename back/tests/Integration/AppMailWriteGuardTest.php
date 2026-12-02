@@ -283,7 +283,7 @@ final class AppMailWriteGuardTest extends TestCase
         $settings->set(AppMailCustomizationPolicy::CUSTOMIZATION_KEY, '1');
         $settings->flush();
         $identity = new class implements \SymSvel\Module\Mails\Mail\AppMailBearerIdentity {
-            public function resolve(string $rawBearer): ?int { return match ($rawBearer) { 'one' => 7, 'two' => 8, default => null }; }
+            public function resolve(string $rawBearer): ?int { return match ($rawBearer) { 'one', str_repeat('A', 43) => 7, 'two', str_repeat('B', 43) => 8, default => null }; }
             public function lockActive(int $ownerId): bool { return in_array($ownerId, [7, 8], true); }
         };
         $guard = new AppMailWriteGuard($db, $settings, [$identity]);
@@ -339,11 +339,60 @@ final class AppMailWriteGuardTest extends TestCase
         $facade->replaceSender('one', null, new AppMailSenderDraft('one@example.test'));
         self::assertFalse($facade->sender('one')['verified']);
         self::assertNull($facade->sender('two')['value']);
+        $limiter = static fn (string $id) => new \Symfony\Component\RateLimiter\RateLimiterFactory(
+            ['id' => $id, 'policy' => 'sliding_window', 'limit' => 3, 'interval' => '1 hour'],
+            new \Symfony\Component\RateLimiter\Storage\InMemoryStorage(),
+        );
+        $verification = new \SymSvel\Module\Mails\Repository\AppMailSenderVerification($db);
+        $mailer = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
+        $mailer->expects(self::never())->method('send');
+        $verificationService = new \SymSvel\Module\Mails\Mail\AppMailVerificationService(
+            $guard, $store, $verification, new \SymSvel\Module\Mails\Mail\AppMailSenderProof($verification),
+            $limiter('account'), $limiter('address'), $limiter('platform'),
+            new \SymSvel\Module\Mails\Mail\ConfiguredMailSender(new \SymSvel\Module\Mails\Mail\MailSender($mailer), $settings),
+            new \Symfony\Component\Translation\Translator('en'),
+        );
+        $controller = new \SymSvel\Module\Mails\Controller\AppMailsController($facade, $verificationService, $restricted, $twig);
+        $request = static fn (string $method, ?string $token = null, ?array $payload = null) =>
+            \Symfony\Component\HttpFoundation\Request::create('/api/mails', $method, [], [], [], [
+                'HTTP_AUTHORIZATION' => $token === null ? '' : 'Bearer '.$token,
+                'CONTENT_TYPE' => 'application/json',
+            ], $payload === null ? null : json_encode($payload, JSON_THROW_ON_ERROR));
+        $a = str_repeat('A', 43);
+        $b = str_repeat('B', 43);
+        self::assertSame(401, $controller->list($request('GET'))->getStatusCode());
+        self::assertSame(401, $controller->list($request('GET', str_repeat('C', 43)))->getStatusCode());
+        $response = $controller->list($request('GET', $b));
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        self::assertSame(['orders.confirmation'], array_column(json_decode($response->getContent(), true)['data'], 'id'));
+        self::assertSame(404, $controller->show($request('GET', $b), 'courses.notice', 'en')->getStatusCode());
+        self::assertSame(404, $controller->show($request('GET', $a), 'auth.app.reset', 'en')->getStatusCode());
+        $data = json_decode($controller->show($request('GET', $a), 'orders.confirmation', 'en')->getContent(), true)['data'];
+        self::assertSame('One', $data['customization']['subject']);
+        self::assertSame('Native', $data['native']['subject']);
+        $payload = ['subject' => 'Changed', 'html' => null, 'text' => null, 'revision' => $data['revision']];
+        self::assertSame(400, $controller->update($request('PUT', $a, $payload + ['owner_id' => 8]), 'orders.confirmation', 'en')->getStatusCode());
+        self::assertSame(409, $controller->update($request('PUT', $b, $payload), 'orders.confirmation', 'en')->getStatusCode());
+        self::assertSame(200, $controller->update($request('PUT', $a, $payload), 'orders.confirmation', 'en')->getStatusCode());
+        self::assertSame(409, $controller->update($request('PUT', $a, $payload), 'orders.confirmation', 'en')->getStatusCode());
+        self::assertSame('Two', $facade->template('two', 'orders.confirmation', 'en')['value']->subject);
+        $appearanceData = json_decode($controller->showAppearance($request('GET', $a), 'fr')->getContent(), true)['data'];
+        self::assertTrue($appearanceData['inherited']);
+        self::assertSame('#112233', $appearanceData['effective']['accentColor']);
+        self::assertSame(400, $controller->updateSender($request('PUT', $a, ['email' => null, 'name' => 'Shop', 'revision' => null, 'verified' => true]))->getStatusCode());
+        self::assertSame(422, $controller->updateSender($request('PUT', $b, ['email' => 'invalid', 'name' => null, 'revision' => null]))->getStatusCode());
+        self::assertSame(400, $controller->requestVerification($request('POST', $a, ['revision' => null, 'locale' => 'en']))->getStatusCode());
+        self::assertSame(409, $controller->confirmVerification($request('POST', $a, ['code' => str_repeat('Z', 43)]))->getStatusCode());
+        $response = $controller->preview($request('POST', $a, ['subject' => 'Preview', 'html' => null, 'text' => null]), 'orders.confirmation', 'en');
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('Preview', json_decode($response->getContent(), true)['data']['subject']);
         $settings->set(AppMailCustomizationPolicy::CUSTOMIZATION_KEY, '0');
         $settings->flush();
+        self::assertSame(403, $controller->list($request('GET', $a))->getStatusCode());
         $this->denied(fn () => $facade->sender('one'), 'app_customization_disabled');
         $this->denied(fn () => $facade->preview('one', 'orders.confirmation', 'en', $draft), 'app_customization_disabled');
-        self::assertSame('One', $store->template(7, 'orders.confirmation', 'en')['value']->subject);
+        self::assertSame('Changed', $store->template(7, 'orders.confirmation', 'en')['value']->subject);
     }
 
     private function denied(callable $operation, string $reason): void
