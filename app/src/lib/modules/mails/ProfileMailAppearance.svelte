@@ -126,6 +126,13 @@
       previewKey = key;
     });
   }
+  async function sendTest(): Promise<void> {
+    if (!editable || !displayedPreview || !window.confirm(t('confirmTestSend'))) return;
+    await perform(async () => {
+      await appApi(path() + '/test-send', { method: 'POST', body: JSON.stringify(draft) });
+      notice = t('testAccepted');
+    });
+  }
   // Public lifecycle contract for the profile tab; no draft leaves this component.
   export function hasUnsavedChanges(): boolean { return dirty; }
   export function isBusy(): boolean { return busy; }
@@ -200,7 +207,8 @@
         <strong>{t('subject')} : {displayedPreview.subject}</strong>
         <div inert><iframe title={t('preview')} sandbox="" referrerpolicy="no-referrer" srcdoc={previewDocument(displayedPreview.html)}></iframe></div>
         <details><summary>{t('text')}</summary><pre>{displayedPreview.text}</pre></details>
-        <button type="button" onclick={() => preview = null}>{t('closePreview')}</button>
+        <button type="button" disabled={!editable} onclick={sendTest}>{t('sendTest')}</button>
+        <button type="button" disabled={busy} onclick={() => preview = null}>{t('closePreview')}</button>
       </section>
     {/if}
   {/if}

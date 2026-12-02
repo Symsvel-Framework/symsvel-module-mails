@@ -135,5 +135,8 @@ export default {
   "profileHeading": "Préférences e-mails",
   "profileIntro": "Personnalisez votre expéditeur, votre apparence et les modèles autorisés par la plateforme.",
   "profileSections": "Sections des préférences e-mails",
-  "operationPending": "Une opération est en cours. Terminez-la avant de changer de section."
+  "operationPending": "Une opération est en cours. Terminez-la avant de changer de section.",
+  "sendTest": "Envoyer un e-mail de test",
+  "confirmTestSend": "Envoyer ce brouillon fictif à votre adresse de connexion vérifiée ? Le brouillon ne sera pas enregistré.",
+  "testAccepted": "E-mail de test accepté par le service d’envoi. Vérifiez votre boîte de réception."
 } as const;

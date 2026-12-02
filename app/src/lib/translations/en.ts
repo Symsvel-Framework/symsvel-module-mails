@@ -135,5 +135,8 @@ export default {
   "profileHeading": "Email preferences",
   "profileIntro": "Customize your sender, appearance and templates authorized by the platform.",
   "profileSections": "Email preferences sections",
-  "operationPending": "An operation is in progress. Complete it before switching sections."
+  "operationPending": "An operation is in progress. Complete it before switching sections.",
+  "sendTest": "Send test email",
+  "confirmTestSend": "Send this sample draft to your verified login email address? The draft will not be saved.",
+  "testAccepted": "Test email accepted by the delivery service. Check your inbox."
 } as const;
