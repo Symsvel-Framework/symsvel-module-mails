@@ -662,6 +662,7 @@ final class AppMailWriteGuardTest extends TestCase
             self::assertFalse($db->isTransactionActive());
             self::assertSame('mailpit', $message->getHeaders()->get('X-Transport')->getBodyAsString());
         });
+        $settings->set('mails.sender_name', 'Platform');
         $settings->set('mails.transport', 'mailpit');
         $settings->set('mails.app_sender_domains', 'mailpit:example.test');
         $settings->flush();
