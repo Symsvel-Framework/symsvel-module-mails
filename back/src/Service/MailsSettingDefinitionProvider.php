@@ -61,5 +61,11 @@ final class MailsSettingDefinitionProvider implements SettingDefinitionProviderI
             defaultValue: '0',
             description: 'Allow individual transport only when App email customization is enabled. Otherwise the platform transport is mandatory.',
         );
+        yield new SettingDefinition(
+            key: 'app_sender_domains',
+            label: 'Allowed App sender domains',
+            group: 'mail',
+            description: 'Comma-separated transport:domain pairs authorized by the platform. Empty denies individual addresses on the platform transport.',
+        );
     }
 }

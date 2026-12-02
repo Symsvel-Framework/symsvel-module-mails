@@ -144,6 +144,10 @@ export default {
       "app_custom_transport_enabled": {
         "label": "Autoriser la personnalisation du transport",
         "description": "Autoriser un transport individuel uniquement lorsque la personnalisation App est activée. Sinon, le transport de la plateforme est obligatoire."
+      },
+      "app_sender_domains": {
+        "label": "Domaines expéditeurs autorisés dans l’App",
+        "description": "Couples transport:domaine séparés par des virgules, autorisés par votre service d’envoi. Vide interdit les adresses individuelles sur le transport de la plateforme."
       }
     }
   }

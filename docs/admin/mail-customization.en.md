@@ -31,3 +31,5 @@ If a save or reset is accepted but reloading fails, BO keeps the displayed conte
 ### App permissions (work in progress)
 
 Two parameters are declared in the Mails Settings group: enable email customization in the App and allow custom email transport. Both default to disabled. Without App customization, individual transport is never allowed. With customization but no individual transport, accounts will use the platform transport. The App interface and individual sending are not implemented yet; these settings do not make them available.
+
+For individual sender addresses on the global transport, enter authorized domains in Settings > Mails (transport:domain, comma-separated). Only authorize domains actually configured with your provider. An empty list blocks individual From addresses without blocking other customization. App feature qualification is ongoing.

@@ -73,3 +73,5 @@ Si une sauvegarde ou une restauration est acceptée mais que la relecture échou
 ### Autorisations App (chantier en cours)
 
 Deux paramètres sont déclarés dans le groupe Mails de Settings : activer la personnalisation des e-mails dans l'App et autoriser la personnalisation du transport. Tous deux sont désactivés par défaut. Sans personnalisation App, aucun transport individuel n'est autorisé. Avec personnalisation mais sans transport individuel, les comptes utiliseront obligatoirement le transport de la plateforme. L'interface App et les envois individuels restent à implémenter ; ces paramètres ne les rendent pas encore disponibles.
+
+Pour les adresses individuelles sur le transport global, renseignez les domaines autorisés dans Settings > Mails (format transport:domaine, séparés par des virgules). N'autorisez que les domaines réellement configurés chez votre fournisseur. Une liste vide interdit l'expédition avec une adresse individuelle, sans empêcher les autres personnalisations. Fonctionnalité App en cours de qualification.

@@ -14,16 +14,16 @@ use SymSvel\Module\Settings\Service\SettingRegistry;
 
 final class MailsSettingDefinitionProviderTest extends TestCase
 {
-    public function testDeclaresFiveNonBlockingPrivateSettings(): void
+    public function testDeclaresSixNonBlockingPrivateSettings(): void
     {
         $provider = new MailsSettingDefinitionProvider();
         self::assertInstanceOf(SettingDefinitionProviderInterface::class, $provider);
         $definitions = iterator_to_array($provider->definitions());
-        self::assertSame(['sender_email', 'sender_name', 'transport', 'app_customization_enabled', 'app_custom_transport_enabled'], array_map(
+        self::assertSame(['sender_email', 'sender_name', 'transport', 'app_customization_enabled', 'app_custom_transport_enabled', 'app_sender_domains'], array_map(
             static fn (SettingDefinition $definition): string => $definition->key,
             $definitions,
         ));
-        self::assertSame(['email', 'string', 'choice', 'boolean', 'boolean'], array_map(
+        self::assertSame(['email', 'string', 'choice', 'boolean', 'boolean', 'string'], array_map(
             static fn (SettingDefinition $definition): string => $definition->type,
             $definitions,
         ));
@@ -46,7 +46,7 @@ final class MailsSettingDefinitionProviderTest extends TestCase
         )));
         self::assertFalse($definitions[0]->blocking);
         self::assertFalse($definitions[2]->blocking);
-        foreach (array_slice($definitions, 3) as $flag) {
+        foreach (array_slice($definitions, 3, 2) as $flag) {
             self::assertSame('0', $flag->defaultValue);
             self::assertTrue($flag->editable);
             self::assertFalse($flag->blocking);
@@ -59,12 +59,12 @@ final class MailsSettingDefinitionProviderTest extends TestCase
         $registry->registerOwned(new MailsSettingDefinitionProvider(), 'mails', new SettingKeyQualifier());
         $inventory = (new SettingInventory())->fromRegistry($registry);
 
-        self::assertSame(['mails.sender_email', 'mails.sender_name', 'mails.transport', 'mails.app_customization_enabled', 'mails.app_custom_transport_enabled'], array_map(
+        self::assertSame(['mails.sender_email', 'mails.sender_name', 'mails.transport', 'mails.app_customization_enabled', 'mails.app_custom_transport_enabled', 'mails.app_sender_domains'], array_map(
             static fn (SettingDefinition $definition): string => $definition->key,
             $registry->all(),
         ));
         // SettingInventory sorts its canonical projection, unlike the registry.
-        self::assertSame(['app_custom_transport_enabled', 'app_customization_enabled', 'sender_email', 'sender_name', 'transport'], array_keys($inventory['modules']['mails']));
+        self::assertSame(['app_custom_transport_enabled', 'app_customization_enabled', 'app_sender_domains', 'sender_email', 'sender_name', 'transport'], array_keys($inventory['modules']['mails']));
         foreach (['app_customization_enabled', 'app_custom_transport_enabled'] as $key) {
             self::assertSame('boolean', $inventory['modules']['mails'][$key]['type']);
             self::assertTrue($inventory['modules']['mails'][$key]['has_default']);

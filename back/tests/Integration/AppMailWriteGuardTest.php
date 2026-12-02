@@ -227,6 +227,56 @@ final class AppMailWriteGuardTest extends TestCase
         self::assertFalse($proof->isVerified(8, 'candidate@example.test'));
     }
 
+    public function testPlatformSenderRequiresProofAndExplicitTransportDomainAuthorization(): void
+    {
+        [$db, $settings, $account, $store] = $this->fixture();
+        foreach ([
+            AppMailCustomizationPolicy::CUSTOMIZATION_KEY => '1',
+            'mails.sender_email' => 'platform@example.test',
+            'mails.sender_name' => 'Platform',
+            'mails.transport' => 'mailpit',
+            'mails.app_sender_domains' => null,
+        ] as $key => $value) {
+            $settings->set($key, $value);
+        }
+        $settings->flush();
+        $guard = new AppMailWriteGuard($db, $settings, [$account]);
+        $proof = new \SymSvel\Module\Mails\Repository\AppMailSenderVerification($db);
+        $resolver = new \SymSvel\Module\Mails\Mail\AppMailPlatformSenderResolver(
+            $settings, new \SymSvel\Module\Mails\Mail\MailTransportCatalog(),
+            $store, new \SymSvel\Module\Mails\Mail\AppMailSenderProof($proof),
+        );
+        $resolve = fn () => $guard->write(7, fn () => $resolver->resolve(7));
+        $replace = fn ($draft) => $guard->write(7, fn () => $store->replaceSender(7, $store->sender(7)['revision'], $draft));
+        self::assertSame('platform@example.test', $resolve()->identity->email);
+        self::assertSame('Platform', $resolve()->identity->name);
+        $replace(new AppMailSenderDraft(name: 'Store'));
+        self::assertSame('Store', $resolve()->identity->name);
+        self::assertSame('mailpit', $resolve()->transport);
+        $replace(new AppMailSenderDraft('store@example.test', 'Store'));
+        $this->denied($resolve, 'sender_not_authorized');
+        $now = new \DateTimeImmutable();
+        $challenge = $guard->write(7, fn () => $proof->issue(7, $store->sender(7)['revision'], $now));
+        $guard->write(7, fn () => $proof->consume(7, $challenge->raw, $now));
+        $this->denied($resolve, 'sender_domain_not_authorized');
+        foreach (['smtp:example.test', 'mailpit:sub.example.test', 'mailpit:*.example.test', 'mailpit:example.test,invalid', 'mailpit:example.test.'] as $rules) {
+            $settings->set('mails.app_sender_domains', $rules);
+            $settings->flush();
+            $this->denied($resolve, 'sender_domain_not_authorized');
+        }
+        $settings->set('mails.app_sender_domains', 'mailpit:EXAMPLE.test, smtp:other.test');
+        $settings->flush();
+        self::assertSame('store@example.test', $resolve()->identity->email);
+        self::assertSame('Store', $resolve()->identity->name);
+        $db->update('symsvel_settings', ['value' => 'smtp'], ['setting_key' => 'mails.transport']);
+        $this->denied($resolve, 'sender_domain_not_authorized');
+        $db->update('symsvel_settings', ['value' => 'mailpit'], ['setting_key' => 'mails.transport']);
+        $replace(new AppMailSenderDraft('platform@example.test'));
+        $this->denied($resolve, 'sender_not_authorized');
+        $replace(new AppMailSenderDraft());
+        self::assertSame('platform@example.test', $resolve()->identity->email);
+    }
+
     private function denied(callable $operation, string $reason): void
     {
         try {

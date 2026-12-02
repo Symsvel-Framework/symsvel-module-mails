@@ -144,6 +144,10 @@ export default {
       "app_custom_transport_enabled": {
         "label": "Allow custom email transport",
         "description": "Allow individual transport only when App email customization is enabled. Otherwise the platform transport is mandatory."
+      },
+      "app_sender_domains": {
+        "label": "Allowed App sender domains",
+        "description": "Comma-separated transport:domain pairs that your configured service is authorized to send from. Empty blocks individual sender addresses on the platform transport."
       }
     }
   }
