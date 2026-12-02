@@ -6,9 +6,7 @@ namespace SymSvel\Module\Mails\Mail;
 
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Contracts\Translation\TranslatorInterface;
-use SymSvel\Module\Mails\Repository\AppMailPreferencesRepository;
 use SymSvel\Module\Mails\Repository\AppMailTransportRepository;
-use SymSvel\Module\Settings\Service\SettingManager;
 
 /** Qualifies a saved revision only. Never activates the transport. */
 final readonly class AppMailTransportTest
@@ -16,9 +14,7 @@ final readonly class AppMailTransportTest
     public function __construct(
         private AppMailWriteGuard $guard,
         private AppMailTransportRepository $transports,
-        private AppMailPreferencesRepository $preferences,
-        private AppMailSenderProof $proof,
-        private SettingManager $settings,
+        private AppMailIndividualSenderResolver $senders,
         private AppSmtpDeliveryInterface $delivery,
         private RateLimiterFactory $accountLimiter,
         private RateLimiterFactory $platformLimiter,
@@ -71,19 +67,13 @@ final readonly class AppMailTransportTest
         if ($transport['value'] === null) {
             throw new MailTestSendException('smtp_configuration_required', 409);
         }
-        $sender = $this->preferences->sender($ownerId);
-        $email = $sender['value']?->email;
-        $global = $this->settings->currentValues(['mails.sender_email'], true)['mails.sender_email'] ?? '';
-        if ($email === null || $sender['revision'] === null || strcasecmp($email, $global) === 0
-            || !$this->proof->isVerified($ownerId, $email)) {
-            throw new MailTestSendException('sender_not_authorized', 409);
-        }
+        [$senderRevision, $identity] = $this->senders->resolve($ownerId);
         $recipient = $this->mailbox?->verifiedAddress($ownerId);
         if ($recipient === null || filter_var($recipient, FILTER_VALIDATE_EMAIL) === false
             || str_ends_with(strtolower($recipient), '@example.invalid')) {
             throw new MailTestSendException('test_recipient_unavailable', 409);
         }
 
-        return [$transport['value'], $sender['revision'], new MailSenderIdentity($email, $sender['value']->name ?? ''), $recipient];
+        return [$transport['value'], $senderRevision, $identity, $recipient];
     }
 }

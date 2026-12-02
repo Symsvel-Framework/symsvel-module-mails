@@ -47,7 +47,8 @@ export default {
     "smtp_dns_failed": "Impossible de résoudre le serveur SMTP.",
     "smtp_destination_denied": "Destination SMTP non autorisée.",
     "smtp_delivery_failed": "Le serveur SMTP n’a pas accepté l’envoi sécurisé. Vérifiez la configuration.",
-    "smtp_configuration_required": "Enregistrez d’abord une configuration SMTP."
+    "smtp_configuration_required": "Enregistrez d’abord une configuration SMTP.",
+    "smtp_test_required": "Testez le transport avec votre expéditeur actuel avant de l’activer."
   },
   "sender": "Expéditeur",
   "senderIntro": "Personnalisez l’identité utilisée pour les e-mails transactionnels éligibles. Une adresse vérifiée n’est pas nécessairement autorisée par le service d’envoi.",

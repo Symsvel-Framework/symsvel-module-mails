@@ -79,6 +79,7 @@ final class MailsBundle extends AbstractBundle
             ->setArgument('$providers', new TaggedIteratorArgument('symsvel.mails.app_template_access_provider'));
         $builder->register(\SymSvel\Module\Mails\Mail\AppMailPreferences::class)->setAutowired(true);
         $builder->register(\SymSvel\Module\Mails\Repository\AppMailTransportRepository::class)->setAutowired(true);
+        $builder->register(\SymSvel\Module\Mails\Mail\AppMailIndividualSenderResolver::class)->setAutowired(true);
         $builder->register(\SymSvel\Module\Mails\Mail\AppMailTransportPreferences::class)->setAutowired(true);
         $builder->register(\SymSvel\Module\Mails\Controller\AppMailTransportController::class)->setAutowired(true)->addTag('controller.service_arguments');
         $builder->register(\SymSvel\Module\Mails\Mail\NativeAppSmtpDnsResolver::class);

@@ -23,6 +23,9 @@ class AppMailTransportRecord
     #[ORM\Column(name: 'tested_sender_revision', length: 32, nullable: true)]
     private ?string $testedSenderRevision = null;
 
+    #[ORM\Column(name: 'active_sender_revision', length: 32, nullable: true)]
+    private ?string $activeSenderRevision = null;
+
     public function __construct(int $ownerId, string $encryptedConfiguration)
     {
         $this->ownerId = AppMailOwner::id($ownerId);

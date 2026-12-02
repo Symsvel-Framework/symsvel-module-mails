@@ -12,7 +12,7 @@ use SymSvel\Module\Mails\Mail\AppMailTransportPreferences;
 use SymSvel\Module\Mails\Mail\AppSmtpConfiguration;
 use SymSvel\Module\Mails\Mail\MailRevisionConflict;
 
-/** Owner-bound configuration and self-test; no activation. */
+/** Owner-bound configuration, self-test and explicit transport selection. */
 #[Route('/api/mails/transport', name: 'symsvel_mails_app_transport_', format: 'json')]
 final readonly class AppMailTransportController
 {
@@ -79,6 +79,29 @@ final readonly class AppMailTransportController
             }
             $revision = $this->tester->test($bearer, $payload['revision'], $payload['locale']);
             return MailJsonRequest::reply(['status' => 'accepted', 'revision' => $revision], 202);
+        });
+    }
+
+    #[Route('/activate', name: 'activate', methods: ['POST'])]
+    public function activate(#[\SensitiveParameter] Request $request): JsonResponse
+    {
+        return $this->selection($request, true);
+    }
+
+    #[Route('/deactivate', name: 'deactivate', methods: ['POST'])]
+    public function deactivate(#[\SensitiveParameter] Request $request): JsonResponse
+    {
+        return $this->selection($request, false);
+    }
+
+    private function selection(#[\SensitiveParameter] Request $request, bool $active): JsonResponse
+    {
+        return $this->run($request, function (string $bearer) use ($request, $active): JsonResponse {
+            $payload = MailJsonRequest::writePayload($request, []);
+            if ($payload instanceof JsonResponse) return $payload;
+            if ($payload['revision'] === null) return MailJsonRequest::failure(400, 'invalid_request');
+            $revision = $this->preferences->select($bearer, $payload['revision'], $active);
+            return MailJsonRequest::reply(['status' => $active ? 'activated' : 'deactivated', 'revision' => $revision]);
         });
     }
 
