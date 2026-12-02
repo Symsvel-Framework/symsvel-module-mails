@@ -45,7 +45,8 @@ export default {
     "invalid_smtp_configuration": "Invalid SMTP configuration.",
     "smtp_configuration_unreadable": "SMTP configuration cannot be read. Reset it before recreating it.",
     "smtp_dns_failed": "Unable to resolve the SMTP server.",
-    "smtp_destination_denied": "SMTP destination is not authorized."
+    "smtp_destination_denied": "SMTP destination is not authorized.",
+    "smtp_delivery_failed": "The SMTP server did not accept the secure send. Check the configuration."
   },
   "sender": "Sender",
   "senderIntro": "Customize the identity used for eligible transactional emails. A verified mailbox is not necessarily authorized by the delivery service.",

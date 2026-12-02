@@ -45,7 +45,8 @@ export default {
     "invalid_smtp_configuration": "Configuration SMTP invalide.",
     "smtp_configuration_unreadable": "Configuration SMTP illisible. Réinitialisez-la avant de la recréer.",
     "smtp_dns_failed": "Impossible de résoudre le serveur SMTP.",
-    "smtp_destination_denied": "Destination SMTP non autorisée."
+    "smtp_destination_denied": "Destination SMTP non autorisée.",
+    "smtp_delivery_failed": "Le serveur SMTP n’a pas accepté l’envoi sécurisé. Vérifiez la configuration."
   },
   "sender": "Expéditeur",
   "senderIntro": "Personnalisez l’identité utilisée pour les e-mails transactionnels éligibles. Une adresse vérifiée n’est pas nécessairement autorisée par le service d’envoi.",
