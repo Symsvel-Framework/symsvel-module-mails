@@ -21,6 +21,16 @@ final class MailsTranslationContractTest extends TestCase
         self::assertSame(array_keys($dictionaries['en']), array_keys($dictionaries['fr']));
         self::assertSame(array_keys($dictionaries['en']['errors']), array_keys($dictionaries['fr']['errors']));
         self::assertSame(array_keys($dictionaries['en']['permissions']), array_keys($dictionaries['fr']['permissions']));
+        foreach ((new \SymSvel\Module\Mails\Service\MailsSettingDefinitionProvider())->definitions() as $setting) {
+            foreach ($dictionaries as $dictionary) {
+                $metadata = $dictionary['settingMetadata']['parameters'][$setting->key];
+                self::assertNotEmpty($metadata['label']);
+                self::assertNotEmpty($metadata['description']);
+                foreach ($setting->choices as $value => $label) {
+                    self::assertNotEmpty($metadata['choices'][$value]);
+                }
+            }
+        }
         foreach ((new MailsPermissionProvider())->permissions() as $permission) {
             self::assertFalse($permission->technical);
             $key = str_replace('bo.mails.permissions.', '', $permission->label);

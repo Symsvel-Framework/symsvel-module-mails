@@ -114,5 +114,37 @@ export default {
   "testAccepted": "E-mail de test accepté par le transport. Vérifiez votre boîte de réception.",
   "testUnavailable": "Envoi de test indisponible : fournisseur de destinataire BO non raccordé.",
   "refreshRequired": "Actualisez pour rétablir les droits et la version courante. Le contenu affiché reste disponible en lecture seule.",
-  "refreshAfterWriteFailed": "L’écriture a été acceptée, mais la relecture a échoué. Le contenu affiché est conservé."
+  "refreshAfterWriteFailed": "L’écriture a été acceptée, mais la relecture a échoué. Le contenu affiché est conservé.",
+  "settingMetadata": {
+    "title": "E-mails",
+    "parameters": {
+      "sender_email": {
+        "label": "Adresse e-mail expéditrice",
+        "description": "Adresse utilisée comme expéditeur des messages."
+      },
+      "sender_name": {
+        "label": "Nom de l’expéditeur",
+        "description": "Nom affiché comme expéditeur des messages."
+      },
+      "transport": {
+        "label": "Transport des e-mails",
+        "description": "Un seul transport actif. Le développeur configure le service et ses accès.",
+        "choices": {
+          "smtp": "SMTP personnalisé (MAILER_DSN)",
+          "mailpit": "Mailpit (local)",
+          "mailhog": "MailHog (local)",
+          "smtp4dev": "smtp4dev (local)",
+          "mailtrap": "Mailtrap (bac à sable SMTP)"
+        }
+      },
+      "app_customization_enabled": {
+        "label": "Activer la personnalisation des e-mails dans l’App",
+        "description": "Autoriser les utilisateurs à personnaliser leurs propres e-mails transactionnels autorisés."
+      },
+      "app_custom_transport_enabled": {
+        "label": "Autoriser la personnalisation du transport",
+        "description": "Autoriser un transport individuel uniquement lorsque la personnalisation App est activée. Sinon, le transport de la plateforme est obligatoire."
+      }
+    }
+  }
 } as const;

@@ -14,16 +14,16 @@ use SymSvel\Module\Settings\Service\SettingRegistry;
 
 final class MailsSettingDefinitionProviderTest extends TestCase
 {
-    public function testDeclaresThreeNonBlockingPrivateSettings(): void
+    public function testDeclaresFiveNonBlockingPrivateSettings(): void
     {
         $provider = new MailsSettingDefinitionProvider();
         self::assertInstanceOf(SettingDefinitionProviderInterface::class, $provider);
         $definitions = iterator_to_array($provider->definitions());
-        self::assertSame(['sender_email', 'sender_name', 'transport'], array_map(
+        self::assertSame(['sender_email', 'sender_name', 'transport', 'app_customization_enabled', 'app_custom_transport_enabled'], array_map(
             static fn (SettingDefinition $definition): string => $definition->key,
             $definitions,
         ));
-        self::assertSame(['email', 'string', 'choice'], array_map(
+        self::assertSame(['email', 'string', 'choice', 'boolean', 'boolean'], array_map(
             static fn (SettingDefinition $definition): string => $definition->type,
             $definitions,
         ));
@@ -34,18 +34,23 @@ final class MailsSettingDefinitionProviderTest extends TestCase
             self::assertFalse($definition->public);
             self::assertFalse($definition->secret);
             self::assertFalse($definition->blocking);
-            self::assertSame(in_array($definition->key, ['sender_email', 'transport'], true), $definition->required);
+            self::assertSame(in_array($definition->key, ['sender_email', 'transport', 'app_customization_enabled', 'app_custom_transport_enabled'], true), $definition->required);
         }
     }
-    public function testOnlyOperationalMailFieldsRaiseNonBlockingConfigurationAlerts(): void
+    public function testRequiredSettingsHaveNonBlockingDefaultsForFeatureFlags(): void
     {
         $definitions = iterator_to_array((new MailsSettingDefinitionProvider())->definitions());
-        self::assertSame(['sender_email', 'transport'], array_values(array_map(
+        self::assertSame(['sender_email', 'transport', 'app_customization_enabled', 'app_custom_transport_enabled'], array_values(array_map(
             static fn (SettingDefinition $setting): string => $setting->key,
             array_filter($definitions, static fn (SettingDefinition $setting): bool => $setting->required),
         )));
         self::assertFalse($definitions[0]->blocking);
         self::assertFalse($definitions[2]->blocking);
+        foreach (array_slice($definitions, 3) as $flag) {
+            self::assertSame('0', $flag->defaultValue);
+            self::assertTrue($flag->editable);
+            self::assertFalse($flag->blocking);
+        }
     }
 
     public function testRealProviderProducesCanonicalValueFreeMailsInventory(): void
@@ -54,11 +59,11 @@ final class MailsSettingDefinitionProviderTest extends TestCase
         $registry->registerOwned(new MailsSettingDefinitionProvider(), 'mails', new SettingKeyQualifier());
         $inventory = (new SettingInventory())->fromRegistry($registry);
 
-        self::assertSame(['mails.sender_email', 'mails.sender_name', 'mails.transport'], array_map(
+        self::assertSame(['mails.sender_email', 'mails.sender_name', 'mails.transport', 'mails.app_customization_enabled', 'mails.app_custom_transport_enabled'], array_map(
             static fn (SettingDefinition $definition): string => $definition->key,
             $registry->all(),
         ));
-        self::assertSame(['sender_email', 'sender_name', 'transport'], array_keys($inventory['modules']['mails']));
+        self::assertSame(['sender_email', 'sender_name', 'transport', 'app_customization_enabled', 'app_custom_transport_enabled'], array_keys($inventory['modules']['mails']));
         self::assertSame('email', $inventory['modules']['mails']['sender_email']['type']);
         self::assertSame('choice', $inventory['modules']['mails']['transport']['type']);
         self::assertArrayHasKey('mailpit', $inventory['modules']['mails']['transport']['choices']);

@@ -27,3 +27,7 @@ If another administrator saved or reset the same content after you opened it, yo
 ### Network interruption
 
 If a save or reset is accepted but reloading fails, BO keeps the displayed content read-only and distinguishes write confirmation from the network error. Refresh to recover permissions and the new revision before further edits.
+
+### App permissions (work in progress)
+
+Two parameters are declared in the Mails Settings group: enable email customization in the App and allow custom email transport. Both default to disabled. Without App customization, individual transport is never allowed. With customization but no individual transport, accounts will use the platform transport. The App interface and individual sending are not implemented yet; these settings do not make them available.

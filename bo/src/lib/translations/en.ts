@@ -114,5 +114,37 @@ export default {
   "testAccepted": "Test email accepted by the transport. Check your inbox.",
   "testUnavailable": "Test sending unavailable: BO recipient provider not connected.",
   "refreshRequired": "Refresh to restore permissions and the current revision. The displayed content remains available read-only.",
-  "refreshAfterWriteFailed": "The write was accepted, but reloading failed. The displayed content is preserved."
+  "refreshAfterWriteFailed": "The write was accepted, but reloading failed. The displayed content is preserved.",
+  "settingMetadata": {
+    "title": "Emails",
+    "parameters": {
+      "sender_email": {
+        "label": "Sender email address",
+        "description": "Address used to send messages."
+      },
+      "sender_name": {
+        "label": "Sender name",
+        "description": "Name displayed as the message sender."
+      },
+      "transport": {
+        "label": "Email transport",
+        "description": "One active transport. The developer configures the service and its credentials.",
+        "choices": {
+          "smtp": "Custom SMTP (MAILER_DSN)",
+          "mailpit": "Mailpit (local)",
+          "mailhog": "MailHog (local)",
+          "smtp4dev": "smtp4dev (local)",
+          "mailtrap": "Mailtrap (SMTP sandbox)"
+        }
+      },
+      "app_customization_enabled": {
+        "label": "Enable email customization in the App",
+        "description": "Allow users to customize their own authorized transactional emails."
+      },
+      "app_custom_transport_enabled": {
+        "label": "Allow custom email transport",
+        "description": "Allow individual transport only when App email customization is enabled. Otherwise the platform transport is mandatory."
+      }
+    }
+  }
 } as const;

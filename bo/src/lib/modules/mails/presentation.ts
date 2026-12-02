@@ -14,7 +14,7 @@ export type TemplateSummary = { id: string; locales: string[]; editable: boolean
 export type Catalogue = { data: TemplateSummary[]; appearanceLocales: string[]; permissions: Permissions; testSendAvailable: boolean };
 export type Detail = { id: string; locale: string; editable: boolean; variables: Variable[]; native: Record<Part, string>; revision: string | null; customization: Content | null; violation: Violation | null };
 export type AppearanceDetail = { locale: string; revision: string | null; customization: Appearance | null; effective: Appearance | null; inherited: boolean; violation: Violation | null };
-export type CopyKey = Exclude<keyof typeof en, 'errors' | 'permissions'>;
+export type CopyKey = Exclude<keyof typeof en, 'errors' | 'permissions' | 'settingMetadata'>;
 
 export function copy(language: string | null, key: CopyKey): string {
   return generatedTranslation(language, 'bo.mails.' + key) ?? en[key];

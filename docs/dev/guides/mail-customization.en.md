@@ -126,3 +126,11 @@ Selection changes and refreshes stage new data before replacing the displayed dr
 ### Integration gates
 
 Keep this branch isolated until foundation releases. Then update ADR 0002/Back issue, connect Admins verified address provider, adopt Auth/GDPR contracts and translations (preserve business conditions), integrate native ACL labels, active/pre-open languages and administrative alerts for incompatible customizations. Qualify the assembled project, actual migrations on four databases, two BO sessions, Mailpit/SMTP/Brevo, mail clients and user crash tests. No merge or release until gaps are resolved and validation is complete.
+
+## Native App customization (increment 10A)
+
+Decision on December 2: individual customization requires no additional business module. Mails will own per-App-account storage, self-service APIs, editor and rendering. Business modules explicitly declare eligible templates and supply the authorized owner identity at send time. System messages (including Auth/GDPR) remain exclusively global. App profile integration must be qualified with Users without introducing a reverse dependency on Users/Auth.
+
+Settings declares two private, non-blocking boolean parameters defaulting to 0: mails.app_customization_enabled and mails.app_custom_transport_enabled. BO metadata uses bo.mails.settingMetadata.parameters under the native Settings dev contract. AppMailCustomizationPolicy is pure: only the exact value 1 enables a capability, and individual transport also requires App customization. No user transport is implemented in this increment. The future service must read fresh persisted settings and fence concurrent disabling by reusing currentValues/currentSnapshot from Settings dev (not available on current main). This increment changes neither that dependency nor existing sends.
+
+Next: per-account storage and isolation, GDPR lifecycle, explicit App template eligibility, sender verification and profile integration, preview and test send, then individual transport with encrypted secrets and outbound connection protections. Disabling blocks access and use but retains data. Individual transport remains separate from the platform transport; no silent fallback for invalid individual configuration. Crash-test all three modes and transitions.

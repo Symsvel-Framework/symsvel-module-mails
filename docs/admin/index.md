@@ -69,3 +69,7 @@ Si un autre administrateur a enregistré ou restauré le même contenu depuis so
 ### Interruption réseau
 
 Si une sauvegarde ou une restauration est acceptée mais que la relecture échoue, le BO conserve le contenu affiché en lecture seule et distingue la confirmation de l'écriture de l'erreur réseau. Actualisez pour récupérer les droits et la nouvelle révision avant toute nouvelle modification.
+
+### Autorisations App (chantier en cours)
+
+Deux paramètres sont déclarés dans le groupe Mails de Settings : activer la personnalisation des e-mails dans l'App et autoriser la personnalisation du transport. Tous deux sont désactivés par défaut. Sans personnalisation App, aucun transport individuel n'est autorisé. Avec personnalisation mais sans transport individuel, les comptes utiliseront obligatoirement le transport de la plateforme. L'interface App et les envois individuels restent à implémenter ; ces paramètres ne les rendent pas encore disponibles.
