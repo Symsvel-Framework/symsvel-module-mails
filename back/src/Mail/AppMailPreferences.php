@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SymSvel\Module\Mails\Mail;
+
+use SymSvel\Module\Mails\Repository\AppMailPreferencesRepository;
+
+/** Self-service facade. Every read, write and preview is bound to the current App Bearer. */
+final readonly class AppMailPreferences
+{
+    public function __construct(
+        private AppMailWriteGuard $guard,
+        private AppMailTemplateCatalog $catalog,
+        private AppMailPreferencesRepository $repository,
+        private MailCustomizationRenderer $customizationRenderer,
+        private MailAppearanceRenderer $appearanceRenderer,
+        private RegisteredMailRenderer $renderer,
+        private AppMailSenderProof $senderProof,
+    ) {}
+
+    public function catalogue(#[\SensitiveParameter] string $bearer): array
+    {
+        return $this->guard->writeForBearer($bearer, fn (int $ownerId, AppMailCustomizationPolicy $policy): array => [
+            'templates' => $this->catalog->forOwner($ownerId),
+            'appearanceLocales' => $this->catalog->appearanceLocales($ownerId),
+            'customTransportEnabled' => $policy->customTransportEnabled,
+        ]);
+    }
+
+    public function template(#[\SensitiveParameter] string $bearer, string $id, string $locale): array
+    {
+        return $this->guard->writeForBearer($bearer, function (int $ownerId) use ($id, $locale): array {
+            $template = $this->catalog->getForOwner($ownerId, $id, $locale);
+            return ['template' => $template, ...$this->repository->template($ownerId, $id, $locale)];
+        });
+    }
+
+    public function replaceTemplate(#[\SensitiveParameter] string $bearer, string $id, string $locale, ?string $revision, MailCustomization $draft): void
+    {
+        $this->guard->writeForBearer($bearer, function (int $ownerId) use ($id, $locale, $revision, $draft): void {
+            $template = $this->catalog->getForOwner($ownerId, $id, $locale);
+            $this->customizationRenderer->validate($template, $draft);
+            $this->repository->replaceTemplate($ownerId, $id, $locale, $revision, $draft);
+        });
+    }
+
+    public function appearance(#[\SensitiveParameter] string $bearer, string $locale): array
+    {
+        return $this->guard->writeForBearer($bearer, function (int $ownerId) use ($locale): array {
+            $this->assertAppearanceLocale($ownerId, $locale);
+            return $this->repository->appearance($ownerId, $locale);
+        });
+    }
+
+    public function replaceAppearance(#[\SensitiveParameter] string $bearer, string $locale, ?string $revision, MailAppearance $draft): void
+    {
+        $this->guard->writeForBearer($bearer, function (int $ownerId) use ($locale, $revision, $draft): void {
+            $this->assertAppearanceLocale($ownerId, $locale);
+            $this->appearanceRenderer->validate($draft);
+            $this->repository->replaceAppearance($ownerId, $locale, $revision, $draft);
+        });
+    }
+
+    public function sender(#[\SensitiveParameter] string $bearer): array
+    {
+        return $this->guard->writeForBearer($bearer, function (int $ownerId): array {
+            $snapshot = $this->repository->sender($ownerId);
+            $email = $snapshot['value']?->email;
+            return [...$snapshot, 'verified' => $email !== null && $this->senderProof->isVerified($ownerId, $email)];
+        });
+    }
+
+    public function replaceSender(#[\SensitiveParameter] string $bearer, ?string $revision, AppMailSenderDraft $draft): void
+    {
+        $this->guard->writeForBearer($bearer, fn (int $ownerId) =>
+            $this->repository->replaceSender($ownerId, $revision, $draft));
+    }
+
+    public function preview(#[\SensitiveParameter] string $bearer, string $id, string $locale, MailCustomization $draft): RenderedMail
+    {
+        return $this->guard->writeForBearer($bearer, function (int $ownerId) use ($id, $locale, $draft): RenderedMail {
+            $this->catalog->getForOwner($ownerId, $id, $locale);
+            // Never inherit a BO override or another account's appearance.
+            $appearance = $this->repository->appearance($ownerId, $locale)['value']
+                ?? ($locale !== 'en' ? $this->repository->appearance($ownerId, 'en')['value'] : null)
+                ?? new MailAppearance();
+            return $this->renderer->previewForContext(new MailRenderContext($id, $locale, $draft, $appearance));
+        });
+    }
+
+    private function assertAppearanceLocale(int $ownerId, string $locale): void
+    {
+        if (!in_array($locale, $this->catalog->appearanceLocales($ownerId), true)) {
+            throw new MailCustomizationViolation('unknown_locale');
+        }
+    }
+}

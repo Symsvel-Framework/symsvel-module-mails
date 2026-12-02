@@ -277,6 +277,75 @@ final class AppMailWriteGuardTest extends TestCase
         self::assertSame('platform@example.test', $resolve()->identity->email);
     }
 
+    public function testAppPreferenceFacadeRejectsSystemAndUnauthorizedTemplatesAndIsolatesPreview(): void
+    {
+        [$db, $settings, $account, $store] = $this->fixture();
+        $settings->set(AppMailCustomizationPolicy::CUSTOMIZATION_KEY, '1');
+        $settings->flush();
+        $identity = new class implements \SymSvel\Module\Mails\Mail\AppMailBearerIdentity {
+            public function resolve(string $rawBearer): ?int { return match ($rawBearer) { 'one' => 7, 'two' => 8, default => null }; }
+            public function lockActive(int $ownerId): bool { return in_array($ownerId, [7, 8], true); }
+        };
+        $guard = new AppMailWriteGuard($db, $settings, [$identity]);
+        $provider = new class implements \SymSvel\Module\Mails\Mail\MailTemplateProviderInterface {
+            public function templates(): iterable
+            {
+                $locales = ['en' => ['subject' => 'subject', 'html' => 'html', 'text' => 'text']];
+                foreach (['orders.confirmation' => 'all', 'courses.notice' => 'restricted', 'auth.app.reset' => 'none', 'legacy.message' => 'none'] as $id => $scope) {
+                    yield new \SymSvel\Module\Mails\Mail\MailTemplate($id, $locales, [], [], $scope);
+                }
+            }
+        };
+        $access = new class implements \SymSvel\Module\Mails\Mail\AppMailTemplateAccessProvider {
+            public function allows(int $ownerId, string $templateId): ?bool
+            {
+                return $templateId === 'courses.notice' ? $ownerId === 7 : null;
+            }
+        };
+        $registry = new \SymSvel\Module\Mails\Mail\MailTemplateRegistry([$provider]);
+        $catalog = new \SymSvel\Module\Mails\Mail\AppMailTemplateCatalog($registry, [$access]);
+        $restricted = new \SymSvel\Module\Mails\Mail\MailCustomizationRenderer();
+        $appearance = new \SymSvel\Module\Mails\Mail\MailAppearanceRenderer($restricted);
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['subject' => 'Native', 'html' => '<p>Native</p>', 'text' => 'Native']));
+        $renderer = new \SymSvel\Module\Mails\Mail\RegisteredMailRenderer($registry, $twig);
+        $facade = new \SymSvel\Module\Mails\Mail\AppMailPreferences(
+            $guard, $catalog, $store, $restricted, $appearance, $renderer,
+            new \SymSvel\Module\Mails\Mail\AppMailSenderProof(new \SymSvel\Module\Mails\Repository\AppMailSenderVerification($db)),
+        );
+        self::assertSame(['courses.notice', 'orders.confirmation'], array_column($facade->catalogue('one')['templates'], 'id'));
+        self::assertSame(['orders.confirmation'], array_column($facade->catalogue('two')['templates'], 'id'));
+        $this->denied(fn () => $facade->catalogue('invalid'), 'app_account_unavailable');
+        foreach (['auth.app.reset', 'courses.notice', 'legacy.message', 'unknown.message'] as $id) {
+            try {
+                $facade->replaceTemplate('two', $id, 'en', null, new \SymSvel\Module\Mails\Mail\MailCustomization('Denied'));
+                self::fail('Expected restricted template denial.');
+            } catch (\SymSvel\Module\Mails\Mail\MailCustomizationViolation $e) {
+                self::assertSame('not_found', $e->reason);
+            }
+        }
+        $facade->replaceTemplate('one', 'orders.confirmation', 'en', null, new \SymSvel\Module\Mails\Mail\MailCustomization('One'));
+        $facade->replaceTemplate('two', 'orders.confirmation', 'en', null, new \SymSvel\Module\Mails\Mail\MailCustomization('Two'));
+        self::assertSame('One', $facade->template('one', 'orders.confirmation', 'en')['value']->subject);
+        self::assertSame('Two', $facade->template('two', 'orders.confirmation', 'en')['value']->subject);
+        $facade->replaceAppearance('one', 'en', null, new \SymSvel\Module\Mails\Mail\MailAppearance(accentColor: '#112233'));
+        $facade->replaceAppearance('two', 'en', null, new \SymSvel\Module\Mails\Mail\MailAppearance(accentColor: '#445566'));
+        $draft = new \SymSvel\Module\Mails\Mail\MailCustomization('Preview');
+        $one = $facade->preview('one', 'orders.confirmation', 'en', $draft);
+        $two = $facade->preview('two', 'orders.confirmation', 'en', $draft);
+        self::assertStringContainsString('#112233', $one->html);
+        self::assertStringNotContainsString('#445566', $one->html);
+        self::assertStringContainsString('#445566', $two->html);
+        self::assertSame('One', $facade->template('one', 'orders.confirmation', 'en')['value']->subject);
+        $facade->replaceSender('one', null, new AppMailSenderDraft('one@example.test'));
+        self::assertFalse($facade->sender('one')['verified']);
+        self::assertNull($facade->sender('two')['value']);
+        $settings->set(AppMailCustomizationPolicy::CUSTOMIZATION_KEY, '0');
+        $settings->flush();
+        $this->denied(fn () => $facade->sender('one'), 'app_customization_disabled');
+        $this->denied(fn () => $facade->preview('one', 'orders.confirmation', 'en', $draft), 'app_customization_disabled');
+        self::assertSame('One', $store->template(7, 'orders.confirmation', 'en')['value']->subject);
+    }
+
     private function denied(callable $operation, string $reason): void
     {
         try {

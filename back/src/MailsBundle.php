@@ -69,6 +69,9 @@ final class MailsBundle extends AbstractBundle
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         $builder->register(\SymSvel\Module\Mails\Mail\AppMailSenderProof::class)->setAutowired(true);
+        $builder->register(\SymSvel\Module\Mails\Mail\AppMailTemplateCatalog::class)->setAutowired(true)
+            ->setArgument('$providers', new TaggedIteratorArgument('symsvel.mails.app_template_access_provider'));
+        $builder->register(\SymSvel\Module\Mails\Mail\AppMailPreferences::class)->setAutowired(true);
         $builder->register(\SymSvel\Module\Mails\Mail\AppMailPlatformSenderResolver::class)->setAutowired(true);
         $builder->register(\SymSvel\Module\Mails\Mail\AppMailVerificationService::class)->setAutowired(true)
             ->setArgument('$accountLimiter', new Reference('limiter.mails_sender_verify_account'))
