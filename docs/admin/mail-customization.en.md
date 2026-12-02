@@ -23,3 +23,7 @@ After preview, mails.test:send lets you send a test email to your own verified B
 ### Concurrent changes
 
 If another administrator saved or reset the same content after you opened it, your save is rejected and your draft remains visible. Copy useful changes, reload the template or appearance, then apply them to the latest version. No forced overwrite or automatic merge.
+
+### Network interruption
+
+If a save or reset is accepted but reloading fails, BO keeps the displayed content read-only and distinguishes write confirmation from the network error. Refresh to recover permissions and the new revision before further edits.

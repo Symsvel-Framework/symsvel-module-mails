@@ -65,3 +65,7 @@ Après prévisualisation, le droit mails.test:send permet de vous envoyer un e-m
 ### Modifications simultanées
 
 Si un autre administrateur a enregistré ou restauré le même contenu depuis son ouverture, votre sauvegarde est refusée et votre brouillon reste affiché. Copiez les modifications utiles, rechargez le modèle ou l'apparence puis appliquez-les à la version récente. Aucune sauvegarde forcée ni fusion automatique.
+
+### Interruption réseau
+
+Si une sauvegarde ou une restauration est acceptée mais que la relecture échoue, le BO conserve le contenu affiché en lecture seule et distingue la confirmation de l'écriture de l'erreur réseau. Actualisez pour récupérer les droits et la nouvelle révision avant toute nouvelle modification.

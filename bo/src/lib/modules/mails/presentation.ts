@@ -99,3 +99,22 @@ export function previewDocument(html: string): string {
 export function writeDraft(draft: Content | Appearance | null, revision: string | null): string {
   return JSON.stringify({ ...(draft ?? {}), revision });
 }
+
+export type MailSelection = { mode: 'templates' | 'appearance'; selected: string; locale: string };
+export type LoadedMailSelection = MailSelection & { detail: Detail | null; appearance: AppearanceDetail | null };
+export function selectionPath(selection: MailSelection): string {
+  return selection.mode === 'templates'
+    ? '/apibo/mails/templates/' + encodeURIComponent(selection.selected) + '/' + encodeURIComponent(selection.locale)
+    : '/apibo/mails/appearance/' + encodeURIComponent(selection.locale);
+}
+/** Stage the read before changing the live selection or clearing its draft. */
+export async function readMailSelection(
+  selection: MailSelection,
+  fetchDetail: <T>(path: string) => Promise<{ data: T }>,
+): Promise<LoadedMailSelection> {
+  const result: LoadedMailSelection = { ...selection, detail: null, appearance: null };
+  if (!selection.locale || (selection.mode === 'templates' && !selection.selected)) return result;
+  if (selection.mode === 'templates') result.detail = (await fetchDetail<Detail>(selectionPath(selection))).data;
+  else result.appearance = (await fetchDetail<AppearanceDetail>(selectionPath(selection))).data;
+  return result;
+}

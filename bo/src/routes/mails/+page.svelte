@@ -12,9 +12,9 @@
   import { uiLanguage } from '../../../../api/locales';
   import {
     parts, appearanceFields, copy, errorCopy, variableDescription, templateName, localeName,
-    contentDraft, appearanceDraft, insertAt, variableToken, draftViolations, sameDraft, writeDraft, previewDocument, linkMarkup, linkAtSelection, changeLinkPresentation,
+    contentDraft, appearanceDraft, insertAt, variableToken, draftViolations, sameDraft, writeDraft, readMailSelection, selectionPath, previewDocument, linkMarkup, linkAtSelection, changeLinkPresentation,
     type Catalogue, type Detail, type AppearanceDetail, type Content, type Appearance,
-    type Part, type Variable, type CopyKey, type Preview
+    type Part, type Variable, type CopyKey, type Preview, type LoadedMailSelection
   } from '../../presentation';
 
   const brandName = getProjectBrand();
@@ -39,17 +39,18 @@
   let htmlInput = $state<HTMLTextAreaElement>();
   let textInput = $state<HTMLTextAreaElement>();
   let busy = $state(false);
+  let needsRefresh = $state(false);
   let error = $state('');
   let notice = $state('');
   let preview = $state<Preview | null>(null);
   let previewKey = $state('');
   const currentPreviewKey = $derived(JSON.stringify([mode, selected, locale, mode === 'templates' ? draft : appearanceValue]));
-  const displayedPreview = $derived(previewKey === currentPreviewKey ? preview : null);
+  const displayedPreview = $derived(!needsRefresh && previewKey === currentPreviewKey ? preview : null);
   const summary = $derived(catalogue?.data.find(item => item.id === selected));
   const locales = $derived(mode === 'templates' ? summary?.locales ?? [] : catalogue?.appearanceLocales ?? []);
-  const mayEdit = $derived(Boolean(detail?.editable && catalogue?.permissions['templates:edit']));
-  const mayReset = $derived(Boolean(catalogue?.permissions['templates:reset']));
-  const mayAppearance = $derived(Boolean(catalogue?.permissions['appearance:edit']));
+  const mayEdit = $derived(Boolean(!needsRefresh && detail?.editable && catalogue?.permissions['templates:edit']));
+  const mayReset = $derived(Boolean(!needsRefresh && catalogue?.permissions['templates:reset']));
+  const mayAppearance = $derived(Boolean(!needsRefresh && catalogue?.permissions['appearance:edit']));
   const dirty = $derived(mode === 'templates'
     ? detail !== null && !sameDraft(draft, contentDraft(detail.customization))
     : appearance !== null && !sameDraft(appearanceValue, appearanceDraft(appearance.customization)));
@@ -69,13 +70,14 @@
     return options.includes(prior) ? prior : options.includes(preferred) ? preferred : options.includes('en') ? 'en' : options[0] ?? '';
   }
   function path(): string {
-    return mode === 'templates'
-      ? '/apibo/mails/templates/' + encodeURIComponent(selected) + '/' + encodeURIComponent(locale)
-      : '/apibo/mails/appearance/' + encodeURIComponent(locale);
+    return selectionPath({ mode, selected, locale });
   }
-  async function loadDetail(): Promise<void> {
-    detail = null;
-    appearance = null;
+  function applySelection(next: LoadedMailSelection): void {
+    mode = next.mode;
+    selected = next.selected;
+    locale = next.locale;
+    detail = next.detail;
+    appearance = next.appearance;
     preview = null;
     previewKey = '';
     linkLabel = '';
@@ -83,16 +85,11 @@
     linkAsButton = false;
     linkEditor = false;
     sourceMode = false;
-    draft = contentDraft(null);
-    appearanceValue = appearanceDraft(null);
-    if (!locale || (mode === 'templates' && !selected)) return;
-    if (mode === 'templates') {
-      detail = (await boApi<{data: Detail}>(path())).data;
-      draft = contentDraft(detail.customization);
-    } else {
-      appearance = (await boApi<{data: AppearanceDetail}>(path())).data;
-      appearanceValue = appearanceDraft(appearance.customization);
-    }
+    draft = contentDraft(next.detail?.customization ?? null);
+    appearanceValue = appearanceDraft(next.appearance?.customization ?? null);
+  }
+  async function loadSelection(nextMode: 'templates' | 'appearance', nextSelected: string, nextLocale: string): Promise<void> {
+    applySelection(await readMailSelection({ mode: nextMode, selected: nextSelected, locale: nextLocale }, boApi));
   }
   async function perform(task: () => Promise<void>): Promise<void> {
     if (busy) return;
@@ -105,31 +102,34 @@
   async function reload(): Promise<void> {
     if (!discard()) return;
     await perform(async () => {
-      catalogue = await boApi<Catalogue>('/apibo/mails/templates');
-      selected = catalogue.data.some(item => item.id === selected) ? selected : catalogue.data[0]?.id ?? '';
-      locale = chooseLocale(mode === 'templates' ? catalogue.data.find(item => item.id === selected)?.locales ?? [] : catalogue.appearanceLocales, locale);
-      await loadDetail();
+      // A failed catalogue refresh must not leave the old rights actionable.
+      needsRefresh = true;
+      const next = await boApi<Catalogue>('/apibo/mails/templates');
+      const nextSelected = next.data.some(item => item.id === selected) ? selected : next.data[0]?.id ?? '';
+      const nextLocale = chooseLocale(mode === 'templates' ? next.data.find(item => item.id === nextSelected)?.locales ?? [] : next.appearanceLocales, locale);
+      const loaded = await readMailSelection({ mode, selected: nextSelected, locale: nextLocale }, boApi);
+      catalogue = next;
+      applySelection(loaded);
+      needsRefresh = false;
     });
   }
   async function selectMode(value: 'templates' | 'appearance'): Promise<void> {
-    if (value === mode || !discard()) return;
+    if (needsRefresh || value === mode || !discard()) return;
     await perform(async () => {
-      mode = value;
-      locale = chooseLocale(value === 'templates' ? summary?.locales ?? [] : catalogue?.appearanceLocales ?? [], locale);
-      await loadDetail();
+      const nextLocale = chooseLocale(value === 'templates' ? summary?.locales ?? [] : catalogue?.appearanceLocales ?? [], locale);
+      await loadSelection(value, selected, nextLocale);
     });
   }
   async function selectTemplate(value: string): Promise<void> {
-    if (!discard()) return;
+    if (needsRefresh || !discard()) return;
     await perform(async () => {
-      selected = value;
-      locale = chooseLocale(catalogue?.data.find(item => item.id === selected)?.locales ?? [], locale);
-      await loadDetail();
+      const nextLocale = chooseLocale(catalogue?.data.find(item => item.id === value)?.locales ?? [], locale);
+      await loadSelection(mode, value, nextLocale);
     });
   }
   async function selectLocale(value: string): Promise<void> {
-    if (!discard()) return;
-    await perform(async () => { locale = value; await loadDetail(); });
+    if (needsRefresh || !discard()) return;
+    await perform(async () => { await loadSelection(mode, selected, value); });
   }
   function toggleInheritance(part: Part, inherit: boolean): void {
     if (!mayEdit || busy || (inherit && detail?.customization?.[part] != null && !mayReset)) return;
@@ -211,15 +211,25 @@
       notice = t('testAccepted');
     });
   }
+  async function afterWrite(message: CopyKey): Promise<void> {
+    notice = t(message);
+    needsRefresh = true;
+    window.dispatchEvent(new Event('symsvel:alerts-changed'));
+    try {
+      await loadSelection(mode, selected, locale);
+      needsRefresh = false;
+    } catch (cause) {
+      // The write already succeeded. Preserve the visible draft and its old revision.
+      error = t('refreshAfterWriteFailed') + ' ' + explain(cause);
+    }
+  }
   async function save(): Promise<void> {
     if (!dirty || (mode === 'templates' ? !mayEdit || resetForbidden || problems.length > 0 : !mayAppearance)) return;
     await perform(async () => {
       const current = mode === 'templates' ? detail : appearance;
       if (!current) return;
       await boApi(path(), { method: 'PUT', body: writeDraft(mode === 'templates' ? draft : appearanceValue, current.revision) });
-      await loadDetail();
-      notice = t('saved');
-      window.dispatchEvent(new Event('symsvel:alerts-changed'));
+      await afterWrite('saved');
     });
   }
   async function reset(): Promise<void> {
@@ -228,9 +238,7 @@
       const current = mode === 'templates' ? detail : appearance;
       if (!current) return;
       await boApi(path(), { method: 'DELETE', body: writeDraft(null, current.revision) });
-      await loadDetail();
-      notice = t('restored');
-      window.dispatchEvent(new Event('symsvel:alerts-changed'));
+      await afterWrite('restored');
     });
   }
   onMount(() => { void reload(); });
@@ -244,23 +252,24 @@
   </header>
   {#if error}<Alert kind="error">{error}</Alert>{/if}
   {#if notice}<Alert kind="success">{notice}</Alert>{/if}
+  {#if needsRefresh && !busy}<Alert kind="info">{t('refreshRequired')}</Alert>{/if}
   {#if busy}<p role="status">{t('loading')}</p>{/if}
   {#if catalogue}
     <nav class="tabs" aria-label={t('title')}>
-      <Button variant={mode === 'templates' ? 'primary' : 'secondary'} aria-pressed={mode === 'templates'} onclick={() => selectMode('templates')} disabled={busy}>{t('templates')}</Button>
-      <Button variant={mode === 'appearance' ? 'primary' : 'secondary'} aria-pressed={mode === 'appearance'} onclick={() => selectMode('appearance')} disabled={busy}>{t('appearance')}</Button>
+      <Button variant={mode === 'templates' ? 'primary' : 'secondary'} aria-pressed={mode === 'templates'} onclick={() => selectMode('templates')} disabled={busy || needsRefresh}>{t('templates')}</Button>
+      <Button variant={mode === 'appearance' ? 'primary' : 'secondary'} aria-pressed={mode === 'appearance'} onclick={() => selectMode('appearance')} disabled={busy || needsRefresh}>{t('appearance')}</Button>
     </nav>
     <section class="panel">
       <div class="selectors">
         {#if mode === 'templates'}
-          <Dropdown value={selected} label={t('template')} options={catalogue.data.map(item => ({ value: item.id, label: templateName(language, item.id) }))} onChange={value => { void selectTemplate(value); }} disabled={busy || catalogue.data.length === 0}/>
+          <Dropdown value={selected} label={t('template')} options={catalogue.data.map(item => ({ value: item.id, label: templateName(language, item.id) }))} onChange={value => { void selectTemplate(value); }} disabled={busy || needsRefresh || catalogue.data.length === 0}/>
         {/if}
-        <Dropdown value={locale} label={t('locale')} options={locales.map(value => ({ value, label: localeName(language, value), code: value }))} placeholder={t('languageUnavailable')} onChange={value => { void selectLocale(value); }} disabled={busy || locales.length === 0}/>
+        <Dropdown value={locale} label={t('locale')} options={locales.map(value => ({ value, label: localeName(language, value), code: value }))} placeholder={t('languageUnavailable')} onChange={value => { void selectLocale(value); }} disabled={busy || needsRefresh || locales.length === 0}/>
       </div>
       {#if mode === 'templates' && !detail && !busy && catalogue.data.length === 0}<p>{t('empty')}</p>{/if}
       {#if mode === 'templates' && detail}
         {#if !detail.editable}<Alert kind="info">{t('readOnly')}</Alert>
-        {:else if !mayEdit}<Alert kind="info">{t('noEdit')}</Alert>{/if}
+        {:else if !needsRefresh && !mayEdit}<Alert kind="info">{t('noEdit')}</Alert>{/if}
         {#if detail.violation}<Alert kind="error">{t('incompatible')} {errorCopy(language, detail.violation.code)}</Alert>{/if}
         <p>{t('nativeHint')}</p>
         <div class="editor-grid">
@@ -339,7 +348,7 @@
           {#if mayEdit}<Button variant="success" onclick={save} disabled={busy || !dirty || resetForbidden || problems.length > 0}>{t('save')}</Button>{/if}
         </div>
       {:else if mode === 'appearance' && appearance}
-        {#if !mayAppearance}<Alert kind="info">{t('noEdit')}</Alert>{/if}
+        {#if !needsRefresh && !mayAppearance}<Alert kind="info">{t('noEdit')}</Alert>{/if}
         {#if appearance.inherited}<Alert kind="info">{t('inherited')}</Alert>
         {:else if appearance.effective === null}<p>{t('noAppearance')}</p>{/if}
         {#if appearance.violation}<Alert kind="error">{t('incompatible')} {errorCopy(language, appearance.violation.code)}</Alert>{/if}

@@ -112,5 +112,7 @@ export default {
   "sendTest": "M’envoyer un e-mail de test",
   "confirmTestSend": "Envoyer ce brouillon fictif à l’adresse vérifiée de votre compte BO ?",
   "testAccepted": "E-mail de test accepté par le transport. Vérifiez votre boîte de réception.",
-  "testUnavailable": "Envoi de test indisponible : fournisseur de destinataire BO non raccordé."
+  "testUnavailable": "Envoi de test indisponible : fournisseur de destinataire BO non raccordé.",
+  "refreshRequired": "Actualisez pour rétablir les droits et la version courante. Le contenu affiché reste disponible en lecture seule.",
+  "refreshAfterWriteFailed": "L’écriture a été acceptée, mais la relecture a échoué. Le contenu affiché est conservé."
 } as const;

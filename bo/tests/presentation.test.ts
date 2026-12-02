@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copy, errorCopy, contentDraft, appearanceDraft, draftViolations, variableToken, insertAt, linkMarkup, linkAtSelection, changeLinkPresentation, previewDocument, writeDraft, type Variable } from './presentation';
+import { copy, errorCopy, contentDraft, appearanceDraft, draftViolations, variableToken, insertAt, linkMarkup, linkAtSelection, changeLinkPresentation, previewDocument, writeDraft, readMailSelection, selectionPath, type Variable } from './presentation';
 
 const url: Variable = {name: 'resetUrl', kind: 'url', requiredIn: ['html', 'text'], descriptionKey: 'bo.auth.mail.reset_url'};
 describe('Mails editor presentation', () => {
@@ -56,5 +56,29 @@ describe('Persistent draft revision', () => {
   it('sends the exact revision with saves and resets, including absent rows', () => {
     expect(JSON.parse(writeDraft({ subject: 'Draft', html: null, text: null }, null))).toEqual({ subject: 'Draft', html: null, text: null, revision: null });
     expect(JSON.parse(writeDraft(null, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'))).toEqual({ revision: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' });
+  });
+});
+
+describe('Staged mail selection', () => {
+  it('does not fetch an empty selection and builds encoded paths', async () => {
+    const selection = { mode: 'templates' as const, selected: '', locale: 'en' };
+    const fetchDetail = async <T>(): Promise<{ data: T }> => { throw new Error('unexpected fetch'); };
+    expect(await readMailSelection(selection, fetchDetail)).toEqual({ ...selection, detail: null, appearance: null });
+    expect(selectionPath({ ...selection, selected: 'auth.bo.password_reset' })).toBe('/apibo/mails/templates/auth.bo.password_reset/en');
+    expect(selectionPath({ mode: 'appearance', selected: '', locale: 'fr' })).toBe('/apibo/mails/appearance/fr');
+  });
+  it('stages the successful read and rejects failures without mutating the existing selection', async () => {
+    const selection = { mode: 'templates' as const, selected: 'auth.bo.password_reset', locale: 'en' };
+    const detail = { id: selection.selected, locale: 'en', revision: 'new', customization: { subject: 'Saved', html: null, text: null } };
+    const loaded = await readMailSelection(selection, async <T>() => ({ data: detail as T }));
+    expect(loaded.detail).toEqual(detail);
+    expect(loaded.appearance).toBeNull();
+    await expect(readMailSelection({ ...selection, locale: 'fr' }, async <T>(): Promise<{ data: T }> => { throw new Error('offline'); })).rejects.toThrow('offline');
+    expect(loaded.detail).toEqual(detail);
+    expect(selection.locale).toBe('en');
+  });
+  it('localizes the post-write refresh warning with English fallback', () => {
+    expect(copy('fr', 'refreshAfterWriteFailed')).toContain('acceptée');
+    expect(copy('de', 'refreshAfterWriteFailed')).toBe(copy('en', 'refreshAfterWriteFailed'));
   });
 });

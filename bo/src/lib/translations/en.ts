@@ -112,5 +112,7 @@ export default {
   "sendTest": "Send me a test email",
   "confirmTestSend": "Send this fictional draft to the verified address of your BO account?",
   "testAccepted": "Test email accepted by the transport. Check your inbox.",
-  "testUnavailable": "Test sending unavailable: BO recipient provider not connected."
+  "testUnavailable": "Test sending unavailable: BO recipient provider not connected.",
+  "refreshRequired": "Refresh to restore permissions and the current revision. The displayed content remains available read-only.",
+  "refreshAfterWriteFailed": "The write was accepted, but reloading failed. The displayed content is preserved."
 } as const;
