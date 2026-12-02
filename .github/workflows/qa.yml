@@ -43,6 +43,9 @@ jobs:
         run: find back/src back/tests Migration -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l
       - run: composer qa
 
+      - name: Qualify real SMTP TLS on loopback
+        run: python3 back/tests/Fixtures/SmtpTls/qualify.py
+
       - name: Checkout Auth native contracts
         uses: actions/checkout@v4
         with:
