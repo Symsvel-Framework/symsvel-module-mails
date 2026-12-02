@@ -19,3 +19,7 @@ Preview displays the current draft, subject and HTML/plain-text versions using f
 ### Test send
 
 After preview, mails.test:send lets you send a test email to your own verified BO address using the configured transport. Confirm the action; the subject is prefixed [TEST]. No arbitrary recipient or draft persistence. Three attempts per minute per account; check your inbox after acceptance. The feature remains unavailable until the Admins provider is connected.
+
+### Concurrent changes
+
+If another administrator saved or reset the same content after you opened it, your save is rejected and your draft remains visible. Copy useful changes, reload the template or appearance, then apply them to the latest version. No forced overwrite or automatic merge.

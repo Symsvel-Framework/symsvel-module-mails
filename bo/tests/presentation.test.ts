@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copy, errorCopy, contentDraft, appearanceDraft, draftViolations, variableToken, insertAt, linkMarkup, linkAtSelection, changeLinkPresentation, previewDocument, type Variable } from './presentation';
+import { copy, errorCopy, contentDraft, appearanceDraft, draftViolations, variableToken, insertAt, linkMarkup, linkAtSelection, changeLinkPresentation, previewDocument, writeDraft, type Variable } from './presentation';
 
 const url: Variable = {name: 'resetUrl', kind: 'url', requiredIn: ['html', 'text'], descriptionKey: 'bo.auth.mail.reset_url'};
 describe('Mails editor presentation', () => {
@@ -49,5 +49,12 @@ describe('Preview isolation', () => {
     expect(source).toContain("default-src 'none'");
     expect(source).toContain("img-src 'none'");
     expect(source.endsWith('<p>Draft</p>')).toBe(true);
+  });
+});
+
+describe('Persistent draft revision', () => {
+  it('sends the exact revision with saves and resets, including absent rows', () => {
+    expect(JSON.parse(writeDraft({ subject: 'Draft', html: null, text: null }, null))).toEqual({ subject: 'Draft', html: null, text: null, revision: null });
+    expect(JSON.parse(writeDraft(null, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'))).toEqual({ revision: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' });
   });
 });

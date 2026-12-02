@@ -21,6 +21,20 @@ final readonly class MailCustomizationManager
         $this->repository->save($id, $locale, $customization);
     }
 
+    public function saveIfCurrent(string $id, string $locale, ?string $revision, MailCustomization $customization): void
+    {
+        $template = $this->registry->get($id);
+        $this->assertLocale($template, $locale);
+        $this->renderer->validate($template, $customization);
+        $this->repository->replaceIfCurrent($id, $locale, $revision, $customization);
+    }
+
+    public function resetIfCurrent(string $id, string $locale, ?string $revision): void
+    {
+        $this->assertLocale($this->registry->get($id), $locale);
+        $this->repository->replaceIfCurrent($id, $locale, $revision, new MailCustomization());
+    }
+
     public function reset(string $id, string $locale): void
     {
         $template = $this->registry->get($id);

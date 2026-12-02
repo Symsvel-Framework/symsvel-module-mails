@@ -21,6 +21,18 @@ final readonly class MailAppearanceManager
         $this->repository->save($locale, $appearance);
     }
 
+    public function saveIfCurrent(string $locale, ?string $revision, MailAppearance $appearance): void
+    {
+        MailAppearanceRecord::identity($locale);
+        $this->renderer->validate($appearance);
+        $this->repository->replaceIfCurrent($locale, $revision, $appearance);
+    }
+
+    public function resetIfCurrent(string $locale, ?string $revision): void
+    {
+        $this->repository->replaceIfCurrent(MailAppearanceRecord::identity($locale), $revision, new MailAppearance());
+    }
+
     public function reset(string $locale): void
     {
         $this->repository->delete(MailAppearanceRecord::identity($locale));

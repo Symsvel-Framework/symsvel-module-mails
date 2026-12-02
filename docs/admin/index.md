@@ -61,3 +61,7 @@ Le bouton Prévisualiser affiche le brouillon, son objet et ses versions HTML/te
 ### Envoi de test
 
 Après prévisualisation, le droit mails.test:send permet de vous envoyer un e-mail de test à l'adresse vérifiée de votre propre compte BO, via le transport configuré. Confirmez l'action ; l'objet est préfixé [TEST]. Aucun destinataire libre, aucune sauvegarde du brouillon. Trois tentatives par minute et par compte ; vérifiez votre boîte après acceptation. La fonction restera indisponible tant que le fournisseur Admins n'est pas raccordé.
+
+### Modifications simultanées
+
+Si un autre administrateur a enregistré ou restauré le même contenu depuis son ouverture, votre sauvegarde est refusée et votre brouillon reste affiché. Copiez les modifications utiles, rechargez le modèle ou l'apparence puis appliquez-les à la version récente. Aucune sauvegarde forcée ni fusion automatique.

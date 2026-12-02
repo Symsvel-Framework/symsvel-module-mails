@@ -24,6 +24,7 @@ use SymSvel\Module\Mails\Mail\MailTemplateRegistry;
 use SymSvel\Module\Mails\Mail\MailTemplateVariable;
 use SymSvel\Module\Mails\Permission\MailsPermissionProvider;
 use Twig\Environment;
+use SymSvel\Module\Mails\Mail\MailRevisionConflict;
 use SymSvel\Module\Mails\Mail\RegisteredMailRenderer;
 use Symfony\Component\Translation\Translator;
 use Symfony\Component\Translation\Loader\ArrayLoader as TranslationArrayLoader;
@@ -32,6 +33,7 @@ use Twig\Loader\ArrayLoader;
 final class BoMailsControllerTest extends TestCase
 {
     private const ID = 'auth.bo.password_reset';
+    private const REVISION = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
     private function fixture(array $allowed, int $deniedStatus = 403): array
     {
@@ -74,6 +76,11 @@ final class BoMailsControllerTest extends TestCase
         return Request::create('/apibo/mails', 'PUT', [], [], [], ['CONTENT_TYPE' => $contentType], json_encode($payload, JSON_THROW_ON_ERROR));
     }
 
+    private static function write(array $payload = [], ?string $revision = null): Request
+    {
+        return self::request($payload + ['revision' => $revision]);
+    }
+
     private static function body(\Symfony\Component\HttpFoundation\JsonResponse $response): array
     {
         return json_decode((string) $response->getContent(), true, 32, JSON_THROW_ON_ERROR);
@@ -82,7 +89,7 @@ final class BoMailsControllerTest extends TestCase
     public function testReadOnlyCatalogueExposesNativeSourcesAndContractNotRuntimeValues(): void
     {
         [$controller, $store] = $this->fixture(['list']);
-        $store->method('find')->willReturn(null);
+        $store->method('snapshot')->willReturn(['value' => null, 'revision' => null]);
         $list = $controller->list(self::request());
         self::assertTrue($list->headers->hasCacheControlDirective('no-store'));
         $data = self::body($list);
@@ -95,6 +102,7 @@ final class BoMailsControllerTest extends TestCase
         self::assertSame(['html', 'text'], $detail['variables'][0]['requiredIn']);
         self::assertSame('bo.auth.mail.reset_url', $detail['variables'][0]['descriptionKey']);
         self::assertNull($detail['customization']);
+        self::assertNull($detail['revision']);
     }
 
     #[DataProvider('denials')]
@@ -102,7 +110,7 @@ final class BoMailsControllerTest extends TestCase
     {
         [$controller, $store, $appearance] = $this->fixture([], $status);
         foreach ([$store, $appearance] as $repo) {
-            foreach (['find', 'save', 'delete'] as $method) {
+            foreach (['find', 'snapshot', 'save', 'delete', 'replaceIfCurrent'] as $method) {
                 $repo->expects(self::never())->method($method);
             }
         }
@@ -128,15 +136,16 @@ final class BoMailsControllerTest extends TestCase
     public function testValidatedEditRejectsInvalidUnknownAndLegacyTemplates(): void
     {
         [$controller, $store] = $this->fixture(['templates:edit', 'templates:reset']);
-        $store->expects(self::once())->method('save')->with(self::ID, 'en', new MailCustomization('Custom', null, '{{ resetUrl }}'));
-        $valid = self::request(['subject' => 'Custom', 'html' => null, 'text' => '{{ resetUrl }}']);
+        $store->method('snapshot')->willReturn(['value' => null, 'revision' => null]);
+        $store->expects(self::once())->method('replaceIfCurrent')->with(self::ID, 'en', null, new MailCustomization('Custom', null, '{{ resetUrl }}'));
+        $valid = self::write(['subject' => 'Custom', 'html' => null, 'text' => '{{ resetUrl }}']);
         self::assertSame(200, $controller->update($valid, self::ID, 'en')->getStatusCode());
         self::assertSame(404, $controller->update($valid, self::ID, 'fr')->getStatusCode());
         self::assertSame(404, $controller->update($valid, 'unknown.mail', 'en')->getStatusCode());
         self::assertSame(409, $controller->update($valid, 'legacy.notice', 'en')->getStatusCode());
         self::assertSame(400, $controller->update(self::request(['subject' => 'x']), self::ID, 'en')->getStatusCode());
         self::assertSame(415, $controller->update(self::request([], 'text/plain'), self::ID, 'en')->getStatusCode());
-        $bad = self::request(['subject' => 'x', 'html' => null, 'text' => 'Missing']);
+        $bad = self::write(['subject' => 'x', 'html' => null, 'text' => 'Missing']);
         $response = $controller->update($bad, self::ID, 'en');
         self::assertSame(422, $response->getStatusCode());
         self::assertSame('missing_required_variable', self::body($response)['error']['code']);
@@ -145,10 +154,11 @@ final class BoMailsControllerTest extends TestCase
     public function testEditPermissionCannotClearAnExistingOverrideWithoutResetPermission(): void
     {
         [$controller, $store] = $this->fixture(['templates:edit']);
-        $store->method('find')->willReturn(new MailCustomization('Existing'));
+        $store->method('snapshot')->willReturn(['value' => new MailCustomization('Existing'), 'revision' => self::REVISION]);
+        $store->expects(self::never())->method('replaceIfCurrent');
         $store->expects(self::never())->method('save');
         $store->expects(self::never())->method('delete');
-        $request = self::request(['subject' => null, 'html' => null, 'text' => null]);
+        $request = self::write(['subject' => null, 'html' => null, 'text' => null], self::REVISION);
         self::assertSame(403, $controller->update($request, self::ID, 'en')->getStatusCode());
         self::assertSame(403, $controller->reset($request, self::ID, 'en')->getStatusCode());
     }
@@ -156,10 +166,11 @@ final class BoMailsControllerTest extends TestCase
     public function testResetPermissionCannotEditAndCanRestore(): void
     {
         [$controller, $store] = $this->fixture(['templates:reset']);
-        $store->expects(self::once())->method('delete')->with(self::ID, 'en');
+        $store->expects(self::once())->method('replaceIfCurrent')->with(self::ID, 'en', self::REVISION, new MailCustomization());
+        $store->expects(self::never())->method('delete');
         $store->expects(self::never())->method('save');
         self::assertSame(403, $controller->update(self::request(), self::ID, 'en')->getStatusCode());
-        self::assertSame(200, $controller->reset(self::request(), self::ID, 'en')->getStatusCode());
+        self::assertSame(200, $controller->reset(self::write([], self::REVISION), self::ID, 'en')->getStatusCode());
     }
 
     public function testAppearancePermissionIsSeparateAndFallbackIsExplicit(): void
@@ -168,13 +179,19 @@ final class BoMailsControllerTest extends TestCase
         $store->expects(self::never())->method('save');
         $value = new MailAppearance(accentColor: '#123456');
         $appearance->method('find')->willReturnCallback(static fn (string $locale) => $locale === 'en' ? $value : null);
-        $appearance->expects(self::once())->method('save')->with('fr', $value);
-        $appearance->expects(self::once())->method('delete')->with('fr');
+        $appearance->method('snapshot')->with('fr')->willReturn(['value' => null, 'revision' => null]);
+        $calls = 0;
+        $appearance->expects(self::exactly(2))->method('replaceIfCurrent')->willReturnCallback(static function (string $locale, ?string $revision, MailAppearance $draft) use (&$calls, $value): void {
+            self::assertSame('fr', $locale);
+            self::assertSame($calls === 0 ? null : self::REVISION, $revision);
+            self::assertEquals($calls === 0 ? $value : new MailAppearance(), $draft);
+            ++$calls;
+        });
         $detail = self::body($controller->showAppearance(self::request(), 'fr'))['data'];
         self::assertTrue($detail['inherited']);
         self::assertSame('#123456', $detail['effective']['accentColor']);
-        self::assertSame(200, $controller->updateAppearance(self::request(get_object_vars($value)), 'fr')->getStatusCode());
-        self::assertSame(200, $controller->resetAppearance(self::request(), 'fr')->getStatusCode());
+        self::assertSame(200, $controller->updateAppearance(self::write(get_object_vars($value)), 'fr')->getStatusCode());
+        self::assertSame(200, $controller->resetAppearance(self::write([], self::REVISION), 'fr')->getStatusCode());
         self::assertSame(404, $controller->updateAppearance(self::request(get_object_vars($value)), 'de')->getStatusCode());
         self::assertSame(403, $controller->update(self::request(), self::ID, 'en')->getStatusCode());
     }
@@ -238,5 +255,40 @@ final class BoMailsControllerTest extends TestCase
         self::assertSame(409, $response->getStatusCode());
         self::assertSame('test_recipient_unavailable', self::body($response)['error']['code']);
         self::assertSame(409, $controller->testSendAppearance(self::request(get_object_vars(new MailAppearance())), 'en')->getStatusCode());
+    }
+
+    public function testMissingOrMalformedRevisionIsRejectedAndStaleDraftIsPreserved(): void
+    {
+        [$controller, $store] = $this->fixture(['templates:edit']);
+        $store->method('snapshot')->willReturn(['value' => new MailCustomization('Existing'), 'revision' => self::REVISION]);
+        $store->expects(self::never())->method('replaceIfCurrent');
+        $draft = ['subject' => 'Draft', 'html' => null, 'text' => null];
+        self::assertSame(400, $controller->update(self::request($draft), self::ID, 'en')->getStatusCode());
+        self::assertSame(400, $controller->update(self::write($draft, '*'), self::ID, 'en')->getStatusCode());
+        $response = $controller->update(self::write($draft), self::ID, 'en');
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame('revision_conflict', self::body($response)['error']['code']);
+    }
+
+    public function testConcurrentWriteAfterResetAclCheckIsRejectedBySameRevisionCas(): void
+    {
+        [$controller, $store] = $this->fixture(['templates:edit']);
+        $store->method('snapshot')->willReturn(['value' => new MailCustomization('Existing'), 'revision' => self::REVISION]);
+        $draft = new MailCustomization('Draft');
+        $store->expects(self::once())->method('replaceIfCurrent')->with(self::ID, 'en', self::REVISION, $draft)
+            ->willThrowException(new MailRevisionConflict());
+        $response = $controller->update(self::write(get_object_vars($draft), self::REVISION), self::ID, 'en');
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame('revision_conflict', self::body($response)['error']['code']);
+    }
+
+    public function testStaleTemplateAndAppearanceResetReportConflict(): void
+    {
+        [$controller, $store, $appearance] = $this->fixture(['templates:reset', 'appearance:edit']);
+        $store->expects(self::once())->method('replaceIfCurrent')->with(self::ID, 'en', self::REVISION, new MailCustomization())->willThrowException(new MailRevisionConflict());
+        $appearance->expects(self::exactly(2))->method('replaceIfCurrent')->willThrowException(new MailRevisionConflict());
+        self::assertSame(409, $controller->reset(self::write([], self::REVISION), self::ID, 'en')->getStatusCode());
+        self::assertSame(409, $controller->resetAppearance(self::write([], self::REVISION), 'en')->getStatusCode());
+        self::assertSame(409, $controller->updateAppearance(self::write(get_object_vars(new MailAppearance(accentColor: '#112233')), self::REVISION), 'en')->getStatusCode());
     }
 }

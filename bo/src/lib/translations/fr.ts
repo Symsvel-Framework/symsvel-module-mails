@@ -35,7 +35,8 @@ export default {
     "test_recipient_unavailable": "Aucune adresse BO vérifiée disponible pour cet envoi.",
     "test_rate_limited": "Limite d’envoi de tests atteinte. Réessayez dans une minute.",
     "test_transport_failed": "Le transport n’a pas accepté l’e-mail de test.",
-    "test_configuration_invalid": "Vérifiez l’expéditeur et le transport configurés."
+    "test_configuration_invalid": "Vérifiez l’expéditeur et le transport configurés.",
+    "revision_conflict": "Ce contenu a été modifié depuis son ouverture. Votre brouillon est conservé. Copiez les modifications utiles avant de recharger."
   },
   "heading": "Personnalisation des e-mails",
   "intro": "Gérez les modèles transactionnels et leur apparence.",

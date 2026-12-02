@@ -12,7 +12,7 @@
   import { uiLanguage } from '../../../../api/locales';
   import {
     parts, appearanceFields, copy, errorCopy, variableDescription, templateName, localeName,
-    contentDraft, appearanceDraft, insertAt, variableToken, draftViolations, sameDraft, previewDocument, linkMarkup, linkAtSelection, changeLinkPresentation,
+    contentDraft, appearanceDraft, insertAt, variableToken, draftViolations, sameDraft, writeDraft, previewDocument, linkMarkup, linkAtSelection, changeLinkPresentation,
     type Catalogue, type Detail, type AppearanceDetail, type Content, type Appearance,
     type Part, type Variable, type CopyKey, type Preview
   } from '../../presentation';
@@ -214,7 +214,9 @@
   async function save(): Promise<void> {
     if (!dirty || (mode === 'templates' ? !mayEdit || resetForbidden || problems.length > 0 : !mayAppearance)) return;
     await perform(async () => {
-      await boApi(path(), { method: 'PUT', body: JSON.stringify(mode === 'templates' ? draft : appearanceValue) });
+      const current = mode === 'templates' ? detail : appearance;
+      if (!current) return;
+      await boApi(path(), { method: 'PUT', body: writeDraft(mode === 'templates' ? draft : appearanceValue, current.revision) });
       await loadDetail();
       notice = t('saved');
       window.dispatchEvent(new Event('symsvel:alerts-changed'));
@@ -223,7 +225,9 @@
   async function reset(): Promise<void> {
     if ((mode === 'templates' ? !mayReset : !mayAppearance) || !window.confirm(t('confirmReset'))) return;
     await perform(async () => {
-      await boApi(path(), { method: 'DELETE' });
+      const current = mode === 'templates' ? detail : appearance;
+      if (!current) return;
+      await boApi(path(), { method: 'DELETE', body: writeDraft(null, current.revision) });
       await loadDetail();
       notice = t('restored');
       window.dispatchEvent(new Event('symsvel:alerts-changed'));

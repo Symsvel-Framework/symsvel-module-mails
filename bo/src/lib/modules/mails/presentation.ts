@@ -12,8 +12,8 @@ export type Violation = { code: string; part?: string; variable?: string | null 
 export type Variable = { name: string; descriptionKey: string | null; requiredIn: Part[]; kind: 'text' | 'url' | null };
 export type TemplateSummary = { id: string; locales: string[]; editable: boolean; variables: string[] };
 export type Catalogue = { data: TemplateSummary[]; appearanceLocales: string[]; permissions: Permissions; testSendAvailable: boolean };
-export type Detail = { id: string; locale: string; editable: boolean; variables: Variable[]; native: Record<Part, string>; customization: Content | null; violation: Violation | null };
-export type AppearanceDetail = { locale: string; customization: Appearance | null; effective: Appearance | null; inherited: boolean; violation: Violation | null };
+export type Detail = { id: string; locale: string; editable: boolean; variables: Variable[]; native: Record<Part, string>; revision: string | null; customization: Content | null; violation: Violation | null };
+export type AppearanceDetail = { locale: string; revision: string | null; customization: Appearance | null; effective: Appearance | null; inherited: boolean; violation: Violation | null };
 export type CopyKey = Exclude<keyof typeof en, 'errors' | 'permissions'>;
 
 export function copy(language: string | null, key: CopyKey): string {
@@ -93,4 +93,9 @@ export type Preview = {subject: string; html: string; text: string};
 /** The sandboxed iframe has no script, external resource or active navigation. */
 export function previewDocument(html: string): string {
   return '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src \'none\'; base-uri \'none\'; form-action \'none\'">' + html;
+}
+
+/** Only persistent writes carry a revision; previews and test sends keep their original payload. */
+export function writeDraft(draft: Content | Appearance | null, revision: string | null): string {
+  return JSON.stringify({ ...(draft ?? {}), revision });
 }

@@ -21,6 +21,7 @@ use SymSvel\Module\Mails\Mail\MailTemplate;
 use SymSvel\Module\Mails\Mail\MailTemplateRegistry;
 use SymSvel\Module\Mails\Permission\MailsPermissionProvider;
 use Twig\Environment;
+use SymSvel\Module\Mails\Mail\MailRevisionConflict;
 use SymSvel\Module\Mails\Mail\RegisteredMailRenderer;
 use SymSvel\Module\Mails\Mail\RenderedMail;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -80,7 +81,8 @@ final readonly class BoMailsController
         if ($template === null) {
             return self::failure(404, 'not_found');
         }
-        $stored = $this->customizations->find($id, $locale);
+        $snapshot = $this->customizations->snapshot($id, $locale);
+        $stored = $snapshot['value'];
         $native = [];
         foreach ($template->locales[$locale] as $part => $path) {
             $native[$part] = $this->twig->getLoader()->getSourceContext($path)->getCode();
@@ -107,6 +109,7 @@ final readonly class BoMailsController
             'editable' => $template->isCustomizable(),
             'variables' => array_values($variables),
             'native' => $native,
+            'revision' => $snapshot['revision'],
             'customization' => $stored === null ? null : get_object_vars($stored),
             'violation' => $violation,
         ]]);
@@ -125,22 +128,29 @@ final readonly class BoMailsController
         if (!$template->isCustomizable()) {
             return self::failure(409, 'template_not_editable');
         }
-        $payload = self::payload($request, self::TEMPLATE_FIELDS);
+        $payload = self::writePayload($request, self::TEMPLATE_FIELDS);
         if ($payload instanceof JsonResponse) {
             return $payload;
         }
-        // Null can restore any individual part; all-null is a reset operation.
+        $revision = $payload['revision'];
+        unset($payload['revision']);
+        $snapshot = $this->customizations->snapshot($id, $locale);
+        if ($snapshot['revision'] !== $revision) {
+            return self::failure(409, 'revision_conflict');
+        }
+        // The ACL comparison and the eventual CAS refer to the same snapshot.
+        // A concurrent write changes its revision and cannot be removed by this request.
         if (in_array(null, $payload, true) && ($denied = $this->authorize($request, 'templates:reset'))) {
-            // Only require reset rights when a non-null existing override is actually removed.
-            $current = $this->customizations->find($id, $locale);
             foreach (self::TEMPLATE_FIELDS as $field) {
-                if ($payload[$field] === null && $current?->{$field} !== null) {
+                if ($payload[$field] === null && $snapshot['value']?->{$field} !== null) {
                     return $denied;
                 }
             }
         }
         try {
-            $this->customizationManager->save($id, $locale, new MailCustomization(...$payload));
+            $this->customizationManager->saveIfCurrent($id, $locale, $revision, new MailCustomization(...$payload));
+        } catch (MailRevisionConflict) {
+            return self::failure(409, 'revision_conflict');
         } catch (MailCustomizationViolation $e) {
             return self::reply(['error' => self::violationData($e)], 422);
         }
@@ -157,7 +167,15 @@ final readonly class BoMailsController
         if ($this->template($id, $locale) === null) {
             return self::failure(404, 'not_found');
         }
-        $this->customizationManager->reset($id, $locale);
+        $payload = self::writePayload($request, []);
+        if ($payload instanceof JsonResponse) {
+            return $payload;
+        }
+        try {
+            $this->customizationManager->resetIfCurrent($id, $locale, $payload['revision']);
+        } catch (MailRevisionConflict) {
+            return self::failure(409, 'revision_conflict');
+        }
 
         return self::reply(['status' => 'reset']);
     }
@@ -171,7 +189,8 @@ final readonly class BoMailsController
         if (!in_array($locale, $this->appearanceLocales(), true)) {
             return self::failure(404, 'not_found');
         }
-        $stored = $this->appearances->find($locale);
+        $snapshot = $this->appearances->snapshot($locale);
+        $stored = $snapshot['value'];
         $effective = $stored ?? ($locale === 'en' ? null : $this->appearances->find('en'));
         $violation = null;
         if ($effective !== null) {
@@ -187,6 +206,7 @@ final readonly class BoMailsController
             'customization' => $stored === null ? null : get_object_vars($stored),
             'effective' => $effective === null ? null : get_object_vars($effective),
             'inherited' => $stored === null && $effective !== null,
+            'revision' => $snapshot['revision'],
             'violation' => $violation,
         ]]);
     }
@@ -200,12 +220,16 @@ final readonly class BoMailsController
         if (!in_array($locale, $this->appearanceLocales(), true)) {
             return self::failure(404, 'not_found');
         }
-        $payload = self::payload($request, self::APPEARANCE_FIELDS);
+        $payload = self::writePayload($request, self::APPEARANCE_FIELDS);
         if ($payload instanceof JsonResponse) {
             return $payload;
         }
+        $revision = $payload['revision'];
+        unset($payload['revision']);
         try {
-            $this->appearanceManager->save($locale, new MailAppearance(...$payload));
+            $this->appearanceManager->saveIfCurrent($locale, $revision, new MailAppearance(...$payload));
+        } catch (MailRevisionConflict) {
+            return self::failure(409, 'revision_conflict');
         } catch (MailCustomizationViolation $e) {
             return self::reply(['error' => self::violationData($e)], 422);
         }
@@ -222,7 +246,15 @@ final readonly class BoMailsController
         if (!in_array($locale, $this->appearanceLocales(), true)) {
             return self::failure(404, 'not_found');
         }
-        $this->appearanceManager->reset($locale);
+        $payload = self::writePayload($request, []);
+        if ($payload instanceof JsonResponse) {
+            return $payload;
+        }
+        try {
+            $this->appearanceManager->resetIfCurrent($locale, $payload['revision']);
+        } catch (MailRevisionConflict) {
+            return self::failure(409, 'revision_conflict');
+        }
 
         return self::reply(['status' => 'reset']);
     }
@@ -377,6 +409,19 @@ final readonly class BoMailsController
         sort($locales);
 
         return $locales;
+    }
+
+    private static function writePayload(Request $request, array $fields): array|JsonResponse
+    {
+        $payload = self::payload($request, [...$fields, 'revision']);
+        if ($payload instanceof JsonResponse) {
+            return $payload;
+        }
+        if ($payload['revision'] !== null && !preg_match('/^[a-f0-9]{32}$/D', $payload['revision'])) {
+            return self::failure(400, 'invalid_request');
+        }
+
+        return $payload;
     }
 
     private static function payload(Request $request, array $fields): array|JsonResponse

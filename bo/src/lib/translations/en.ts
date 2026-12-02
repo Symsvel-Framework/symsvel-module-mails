@@ -35,7 +35,8 @@ export default {
     "test_recipient_unavailable": "No verified BO address is available for this send.",
     "test_rate_limited": "Test send limit reached. Try again in one minute.",
     "test_transport_failed": "The transport did not accept the test email.",
-    "test_configuration_invalid": "Check the configured sender and transport."
+    "test_configuration_invalid": "Check the configured sender and transport.",
+    "revision_conflict": "This content changed after you opened it. Your draft is preserved. Copy any changes you want to keep before reloading."
   },
   "heading": "Email customization",
   "intro": "Manage transactional templates and their appearance.",
