@@ -47,6 +47,8 @@ final class NativeAppMailBridgeTest extends TestCase
         (new \DoctrineMigrations\Version20261202113000($db, new NullLogger()))->up($schema);
         require_once dirname(__DIR__, 3).'/Migration/Version20261202162000.php';
         (new \DoctrineMigrations\Version20261202162000($db, new NullLogger()))->up($schema);
+        require_once dirname(__DIR__, 3).'/Migration/Version20261202182000.php';
+        (new \DoctrineMigrations\Version20261202182000($db, new NullLogger()))->up($schema);
         foreach ($schema->toSql($db->getDatabasePlatform()) as $sql) $db->executeStatement($sql);
 
         return $em;

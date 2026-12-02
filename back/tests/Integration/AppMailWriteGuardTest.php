@@ -47,6 +47,8 @@ final class AppMailWriteGuardTest extends TestCase
         (new \DoctrineMigrations\Version20261202113000($db, new NullLogger()))->up($schema);
         require_once dirname(__DIR__, 3).'/Migration/Version20261202162000.php';
         (new \DoctrineMigrations\Version20261202162000($db, new NullLogger()))->up($schema);
+        require_once dirname(__DIR__, 3).'/Migration/Version20261202182000.php';
+        (new \DoctrineMigrations\Version20261202182000($db, new NullLogger()))->up($schema);
         foreach ($schema->toSql($db->getDatabasePlatform()) as $sql) {
             $db->executeStatement($sql);
         }
@@ -516,7 +518,7 @@ final class AppMailWriteGuardTest extends TestCase
 
     public function testTransportHttpContractDoesNotRevealOrActivateCredentials(): void
     {
-        [$db, $settings] = $this->fixture();
+        [$db, $settings, , $store] = $this->fixture();
         $config = ORMSetup::createAttributeMetadataConfiguration([dirname(__DIR__, 2).'/src/Entity'], true);
         $config->enableNativeLazyObjects(true);
         $em = new EntityManager($db, $config);
@@ -525,8 +527,37 @@ final class AppMailWriteGuardTest extends TestCase
             public function resolve(string $rawBearer): ?int { return match ($rawBearer) { str_repeat('A', 43) => 7, str_repeat('B', 43) => 8, default => null }; }
             public function lockActive(int $ownerId): bool { return in_array($ownerId, [7, 8], true); }
         };
+        $guard = new AppMailWriteGuard($db, $settings, [$identity]);
+        $mailbox = new class implements \SymSvel\Module\Mails\Mail\AppVerifiedMailbox {
+            public function verifiedAddress(int $ownerId): ?string { return $ownerId === 7 ? 'owner@example.test' : 'other@example.test'; }
+        };
+        $delivery = new class($db) implements \SymSvel\Module\Mails\Mail\AppSmtpDeliveryInterface {
+            public int $calls = 0;
+            public ?\Closure $afterSend = null;
+            public function __construct(private Connection $db) {}
+            public function send(\SymSvel\Module\Mails\Mail\AppSmtpConfiguration $configuration, \SymSvel\Module\Mails\Mail\RenderedMail $mail, string $recipient, \SymSvel\Module\Mails\Mail\MailSenderIdentity $identity): void
+            {
+                if ($this->db->isTransactionActive() || $recipient !== 'owner@example.test' || $identity->email !== 'owner@example.test'
+                    || $configuration->host !== 'smtp.example.com' || $configuration->password() !== 'fixture-only-secret') {
+                    throw new \LogicException('Unexpected SMTP test snapshot.');
+                }
+                ++$this->calls;
+                ($this->afterSend ?? static fn () => null)();
+            }
+        };
+        $limiter = static fn (string $id) => new \Symfony\Component\RateLimiter\RateLimiterFactory(
+            ['id' => $id, 'policy' => 'sliding_window', 'limit' => 3, 'interval' => '1 minute'],
+            new \Symfony\Component\RateLimiter\Storage\InMemoryStorage(),
+        );
+        $translator = new \Symfony\Component\Translation\Translator('en');
+        $tester = new \SymSvel\Module\Mails\Mail\AppMailTransportTest(
+            $guard, $repository, $store,
+            new \SymSvel\Module\Mails\Mail\AppMailSenderProof(new \SymSvel\Module\Mails\Repository\AppMailSenderVerification($db), $mailbox),
+            $settings, $delivery, $limiter('smtp-test-owner'), $limiter('smtp-test-platform'), $translator, $mailbox,
+        );
         $controller = new \SymSvel\Module\Mails\Controller\AppMailTransportController(
-            new \SymSvel\Module\Mails\Mail\AppMailTransportPreferences(new AppMailWriteGuard($db, $settings, [$identity]), $repository),
+            new \SymSvel\Module\Mails\Mail\AppMailTransportPreferences($guard, $repository),
+            $tester,
         );
         $request = static fn (string $method, ?string $bearer, ?array $payload = null) =>
             \Symfony\Component\HttpFoundation\Request::create('/api/mails/transport', $method, [], [], [], [
@@ -561,6 +592,25 @@ final class AppMailWriteGuardTest extends TestCase
         self::assertNull(json_decode($controller->show($request('GET', $b))->getContent(), true)['data']['configuration']);
         self::assertSame(409, $controller->replace($request('PUT', $a, $payload))->getStatusCode());
         self::assertSame(409, $controller->reset($request('DELETE', $b, ['revision' => $data['revision']]))->getStatusCode());
+        $settings->set('mails.sender_email', 'platform@example.test');
+        $settings->flush();
+        $testPayload = ['revision' => $data['revision'], 'locale' => 'en'];
+        self::assertSame(409, $controller->testSend($request('POST', $a, $testPayload))->getStatusCode());
+        self::assertSame(0, $delivery->calls);
+        $db->transactional(fn () => $store->replaceSender(7, null, new AppMailSenderDraft('owner@example.test')));
+        self::assertSame(400, $controller->testSend($request('POST', $a, $testPayload + ['recipient' => 'other@example.test']))->getStatusCode());
+        self::assertSame(409, $controller->testSend($request('POST', $b, $testPayload))->getStatusCode());
+        $response = $controller->testSend($request('POST', $a, $testPayload));
+        self::assertSame(202, $response->getStatusCode());
+        $data['revision'] = json_decode($response->getContent(), true)['revision'];
+        self::assertSame($store->sender(7)['revision'], $repository->testedSenderRevision(7));
+        self::assertSame(1, $delivery->calls);
+        self::assertSame(409, $controller->testSend($request('POST', $a, $testPayload))->getStatusCode());
+        // A concurrent sender change cannot qualify the new sender.
+        $delivery->afterSend = fn () => $db->transactional(fn () => $store->replaceSender(7, $store->sender(7)['revision'], new AppMailSenderDraft('owner@example.test', 'Changed')));
+        self::assertSame(409, $controller->testSend($request('POST', $a, ['revision' => $data['revision'], 'locale' => 'en']))->getStatusCode());
+        self::assertNotSame($store->sender(7)['revision'], $repository->testedSenderRevision(7));
+        self::assertSame(2, $delivery->calls);
         // A damaged or undecryptable envelope can be removed with its own revision.
         $db->update('symsvel_mails_app_transports', ['configuration' => 'invalid'], ['owner_id' => 7]);
         $damaged = json_decode($controller->show($request('GET', $a))->getContent(), true)['data'];

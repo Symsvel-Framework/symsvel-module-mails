@@ -24,7 +24,7 @@ final class AppMailSenderVerificationTest extends TestCase
         $config->enableNativeLazyObjects(true);
         $em = new EntityManager($db, $config);
         $schema = new Schema();
-        foreach (['20261202104500', '20261202113000', '20261202162000'] as $version) {
+        foreach (['20261202104500', '20261202113000', '20261202162000', '20261202182000'] as $version) {
             require_once dirname(__DIR__, 3).'/Migration/Version'.$version.'.php';
             $class = 'DoctrineMigrations\\Version'.$version;
             (new $class($db, new NullLogger()))->up($schema);

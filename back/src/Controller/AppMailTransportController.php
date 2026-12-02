@@ -12,11 +12,14 @@ use SymSvel\Module\Mails\Mail\AppMailTransportPreferences;
 use SymSvel\Module\Mails\Mail\AppSmtpConfiguration;
 use SymSvel\Module\Mails\Mail\MailRevisionConflict;
 
-/** Owner-bound configuration only; no DNS lookup, connection or activation. */
+/** Owner-bound configuration and self-test; no activation. */
 #[Route('/api/mails/transport', name: 'symsvel_mails_app_transport_', format: 'json')]
 final readonly class AppMailTransportController
 {
-    public function __construct(private AppMailTransportPreferences $preferences) {}
+    public function __construct(
+        private AppMailTransportPreferences $preferences,
+        private \SymSvel\Module\Mails\Mail\AppMailTransportTest $tester,
+    ) {}
 
     #[Route('', name: 'show', methods: ['GET'])]
     public function show(#[\SensitiveParameter] Request $request): JsonResponse
@@ -65,6 +68,20 @@ final readonly class AppMailTransportController
         });
     }
 
+    #[Route('/test-send', name: 'test_send', methods: ['POST'])]
+    public function testSend(#[\SensitiveParameter] Request $request): JsonResponse
+    {
+        return $this->run($request, function (string $bearer) use ($request): JsonResponse {
+            $payload = MailJsonRequest::writePayload($request, ['locale']);
+            if ($payload instanceof JsonResponse) return $payload;
+            if ($payload['revision'] === null || !in_array($payload['locale'], ['en', 'fr'], true)) {
+                return MailJsonRequest::failure(400, 'invalid_request');
+            }
+            $revision = $this->tester->test($bearer, $payload['revision'], $payload['locale']);
+            return MailJsonRequest::reply(['status' => 'accepted', 'revision' => $revision], 202);
+        });
+    }
+
     /** @param callable(string): JsonResponse $operation */
     private function run(#[\SensitiveParameter] Request $request, callable $operation): JsonResponse
     {
@@ -79,6 +96,10 @@ final readonly class AppMailTransportController
                 : MailJsonRequest::failure(403, $e->reason);
         } catch (MailRevisionConflict) {
             return MailJsonRequest::failure(409, 'revision_conflict');
+        } catch (\SymSvel\Module\Mails\Mail\MailTestSendException $e) {
+            return MailJsonRequest::failure($e->status, $e->reason);
+        } catch (\SymSvel\Module\Mails\Mail\AppSmtpNetworkException $e) {
+            return MailJsonRequest::failure(503, $e->reason);
         }
     }
 }

@@ -62,6 +62,30 @@ final readonly class AppMailTransportRepository
         ];
     }
 
+    /** Qualification is tied to both current revisions; not an activation flag. */
+    public function testedSenderRevision(int $ownerId): ?string
+    {
+        $value = $this->entityManager->getConnection()->fetchOne(
+            'SELECT tested_sender_revision FROM '.self::TABLE.' WHERE owner_id = ?',
+            [AppMailOwner::id($ownerId)],
+        );
+        return is_string($value) ? $value : null;
+    }
+
+    public function recordTest(int $ownerId, string $revision, string $senderRevision): string
+    {
+        $db = $this->entityManager->getConnection();
+        if (!$db->isTransactionActive()) {
+            throw new \LogicException('SMTP qualification requires an active transaction.');
+        }
+        $next = bin2hex(random_bytes(16));
+        if ($db->update(self::TABLE, ['tested_sender_revision' => $senderRevision, 'revision' => $next],
+            ['owner_id' => AppMailOwner::id($ownerId), 'revision' => $revision]) !== 1) {
+            throw new \SymSvel\Module\Mails\Mail\MailRevisionConflict();
+        }
+        return $next;
+    }
+
     public function replace(int $ownerId, ?string $revision, #[\SensitiveParameter] ?AppSmtpConfiguration $value): void
     {
         $key = ['owner_id' => AppMailOwner::id($ownerId)];
@@ -70,6 +94,7 @@ final readonly class AppMailTransportRepository
             throw new \LogicException('App transport writes require an active transaction.');
         }
         $values = $value === null ? null : [
+            'tested_sender_revision' => null,
             'configuration' => $this->cipher->encrypt(json_encode([
                 'purpose' => 'symsvel.mails.app.smtp.v1',
                 'owner' => $ownerId,

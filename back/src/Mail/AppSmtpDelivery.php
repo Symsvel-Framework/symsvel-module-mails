@@ -8,7 +8,7 @@ use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
 /** Internal synchronous delivery primitive; no endpoint or automatic selection. */
-final readonly class AppSmtpDelivery
+final readonly class AppSmtpDelivery implements AppSmtpDeliveryInterface
 {
     public function __construct(private AppSmtpDestinationResolver $destinations, private AppSmtpTransportFactory $factory) {}
 
