@@ -36,7 +36,8 @@ final class RegisteredMailRendererTest extends TestCase
         $mail = $renderer->render('auth.bo.password_reset', 'en', ['resetUrl' => 'https://example.test/reset?a=1&b=2']);
         self::assertSame('Reset', $mail->subject);
         self::assertStringContainsString('&amp;', $mail->html);
-        self::assertSame('Réinitialisation', $renderer->render('auth.bo.password_reset', 'de', ['resetUrl' => 'x'])->subject);
+        self::assertSame('Reset', $renderer->render('auth.bo.password_reset', 'de', ['resetUrl' => 'x'])->subject);
+        self::assertSame('Réinitialisation', $renderer->render('auth.bo.password_reset', 'de', ['resetUrl' => 'x'], 'fr')->subject);
     }
 
     public function testRejectsUnexpectedVariables(): void

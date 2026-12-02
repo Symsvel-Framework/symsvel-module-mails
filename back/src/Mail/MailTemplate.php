@@ -9,11 +9,13 @@ final readonly class MailTemplate
 {
     /** @param array<string, array{subject: string, html: string, text: string}> $locales
      *  @param list<string> $variables
+     *  @param list<MailTemplateVariable>|null $customizationVariables Null keeps a legacy template non-editable.
      */
     public function __construct(
         public string $id,
         public array $locales,
         public array $variables = [],
+        public ?array $customizationVariables = null,
     ) {
         if (!preg_match('/^[a-z][a-z0-9_.-]+$/D', $id) || $locales === []) {
             throw new \InvalidArgumentException('Invalid mail template identifier or empty locales.');
@@ -28,5 +30,28 @@ final readonly class MailTemplate
         if (count(array_unique($variables)) !== count($variables)) {
             throw new \InvalidArgumentException('Duplicate mail template variables.');
         }
+        if ($customizationVariables !== null) {
+            if (!array_is_list($customizationVariables)) {
+                throw new \InvalidArgumentException('Expected a list of mail customization variables.');
+            }
+            $names = [];
+            foreach ($customizationVariables as $variable) {
+                if (!$variable instanceof MailTemplateVariable) {
+                    throw new \InvalidArgumentException('Invalid mail customization variable.');
+                }
+                $names[] = $variable->name;
+            }
+            $expected = $variables;
+            sort($expected);
+            sort($names);
+            if ($names !== $expected) {
+                throw new \InvalidArgumentException('Mail customization metadata must cover every declared variable exactly once.');
+            }
+        }
+    }
+
+    public function isCustomizable(): bool
+    {
+        return $this->customizationVariables !== null;
     }
 }

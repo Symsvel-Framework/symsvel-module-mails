@@ -15,7 +15,7 @@
 > [!WARNING]
 > **SymSvel est en cours de développement.** Les fonctionnalités et procédures peuvent évoluer ou présenter des anomalies. **Utilisation à vos risques et périls.**
 
-Module de **configuration et d'envoi des e-mails transactionnels** : identité expéditrice via Settings, registre de templates et rendu, intégration à Symfony Mailer. La personnalisation des templates depuis le BO fait l'objet d'un chantier distinct (`Mail Custom`).
+Module de **configuration et d'envoi des e-mails transactionnels** : identité expéditrice via Settings, registre de templates et rendu, intégration à Symfony Mailer. Sur la branche isolée `feat/native-mail-customization`, le chantier de personnalisation native reprend le mécanisme historique XCore. Le contrat est en cours de qualification ; aucune interface de personnalisation n'est encore disponible. Voir le [cadrage FR](docs/dev/guides/mail-customization.md) et [EN](docs/dev/guides/mail-customization.en.md).
 
 Dépend de Settings et déclare notamment `mails.sender_email`, `mails.sender_name` et `mails.transport`. Voir la [documentation développeur](docs/dev/index.md).
 

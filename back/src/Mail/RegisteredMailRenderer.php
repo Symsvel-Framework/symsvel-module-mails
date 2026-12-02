@@ -15,7 +15,7 @@ final readonly class RegisteredMailRenderer
     }
 
     /** @param array<string, scalar|null> $variables */
-    public function render(string $id, string $locale, array $variables, string $fallbackLocale = 'fr'): RenderedMail
+    public function render(string $id, string $locale, array $variables, string $fallbackLocale = 'en'): RenderedMail
     {
         $template = $this->registry->get($id);
         $paths = $template->locales[$locale] ?? $template->locales[$fallbackLocale] ?? null;
