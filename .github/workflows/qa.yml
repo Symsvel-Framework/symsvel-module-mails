@@ -42,3 +42,50 @@ jobs:
       - name: Lint PHP sources and tests
         run: find back/src back/tests Migration -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l
       - run: composer qa
+
+  bo-integration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout BO host on dev
+        uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-bo
+          ref: dev
+          path: assembled-bo
+          token: ${{ github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: assembled-bo/package-lock.json
+      - name: Assemble Mails BO route like Tooling
+        run: |
+          mkdir -p assembled-bo/src/lib/modules/mails/routes/mails
+          mkdir -p assembled-bo/src/routes/mails assembled-bo/src/lib/translations/mails
+          cp bo/src/lib/modules/mails/*.ts assembled-bo/src/lib/modules/mails/
+          cp bo/src/lib/translations/*.ts assembled-bo/src/lib/translations/mails/
+          cp bo/src/routes/mails/+page.svelte assembled-bo/src/lib/modules/mails/routes/mails/+page.svelte
+          cp bo/tests/presentation.test.ts assembled-bo/src/lib/modules/mails/
+          cat > assembled-bo/src/routes/mails/+page.svelte <<'ROUTE'
+          <script lang="ts">
+            import ModulePage from '#lib/modules/mails/routes/mails/+page.svelte';
+          </script>
+          <ModulePage />
+          ROUTE
+      - name: Install BO dependencies
+        working-directory: assembled-bo
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        working-directory: assembled-bo
+        run: npx playwright install --with-deps chromium
+      - name: Match BO formatting conventions
+        working-directory: assembled-bo
+        run: npm run format
+      - name: Validate assembled BO Mails
+        working-directory: assembled-bo
+        run: |
+          npm run check
+          npm run lint
+          npm run build
+          npm run test:unit -- --run

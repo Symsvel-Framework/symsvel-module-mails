@@ -1,6 +1,6 @@
 # Native mail customization (isolated work)
 
-Status: initial contract, persistence, restricted rendering, global appearance and BO API, not released. This branch prepares the replacement of the Mail Custom project described in ADR 0002. The central ADR and native providers will be updated during coordinated integration after the current foundation releases. No changes to Back, Core, dev or main.
+Status: initial contract, persistence, restricted rendering, global appearance, BO API and editor, not released. This branch prepares the replacement of the Mail Custom project described in ADR 0002. The central ADR and native providers will be updated during coordinated integration after the current foundation releases. No changes to Back, Core, dev or main.
 
 ## Variable contract
 
@@ -54,3 +54,9 @@ ACLs is an explicit runtime dependency. Every route invokes BoAccessGate before 
 Native FR/EN BO dictionaries contain permission and error keys, checked by PHPUnit. The current ACL catalogue stores one persisted label and does not resolve translation keys: the provider declares stable `bo.mails.permissions.*` keys. Connecting these to ACL presentation while respecting customized labels must take place after foundation releases, before Mails promotion. Mails BO will consume these dictionaries through the native translation mechanism. No BO screen is shipped in this increment.
 
 Managers validate writes and return structured business errors without user content. PUT uses full replacement; concurrent-update protection and atomic reset authorization remain to be implemented before publication (work branch only). Tests cover 401/403 denial before storage, independent permissions, unknown/read-only templates, invalid payloads, required variables, reset and fallback. Real route discovery, ACLs, migrations and installed-project crash tests remain outstanding.
+
+## BO editor (increment 6)
+
+The /mails route uses native navigation discovery, the /apibo/mails/templates probe and server ACLs. Two sections, templates and global appearance, use native BO components, boApi and generatedTranslation (EN fallback). Templates come from the registry; only owner-opted-in templates are editable. Null parts inherit native content; sources are shown as text and never injected into the DOM. Variables use owner-provided description keys, required-part indicators and insertion into the selected enabled field. URL variables insert a complete HTML anchor. Formatting buttons insert supported simple markup, not a WYSIWYG or arbitrary Twig editor. Client checks are advisory; the server validates syntax, links and permissions. Errors are translated by code; the current BO client does not expose 422 part/variable details, so local checks complement it. Edit/reset grants are distinct; switching selection asks for confirmation when drafts are dirty.
+
+Content languages come from the API, independent of interface language. Appearance uses full replacement semantics and shows the EN fallback without automatically copying it. No HTML preview or test send is included. Forms use assisted source editing; visual preview and browser feature tests remain outstanding. CI assembles the actual dev BO and runs check, lint, build and unit tests. ACL catalogue, Languages, concurrent writes and provider adoption remain open before publication.

@@ -39,3 +39,9 @@ Un transport déclaré n’est pas une preuve de disponibilité du serveur SMTP.
 Les alertes vérifient seulement la présence des valeurs de configuration,
 pas la livraison effective. Aucun nouveau service d’onboarding ni dépendance
 de transport n’est ajouté.
+
+## Personnalisation des e-mails (branche de travail)
+
+L'écran **E-mails** est accessible aux comptes autorisés par mails.list. Choisissez un modèle et une langue, consultez les variables disponibles et les parties obligatoires, puis désactivez l'héritage pour modifier un champ. Les variables s'insèrent dans le champ cible ; les liens obligatoires doivent rester fonctionnels. Les modèles sans contrat de personnalisation sont en lecture seule. La restauration nécessite mails.templates:reset et l'édition mails.templates:edit.
+
+L'espace Apparence globale, modifiable via mails.appearance:edit, configure header/footer, logo HTTPS et couleurs. Les deux formats de header/footer sont nécessaires. La configuration du transport reste dans Settings. Le bouton de sauvegarde ne déclenche aucun envoi. Ce chantier n'est pas encore livré ; aperçu et envoi de test restent à intégrer.
