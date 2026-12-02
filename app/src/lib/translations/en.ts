@@ -113,5 +113,19 @@ export default {
   "preview": "Preview",
   "previewHint": "Preview with fictional data. No email sent. External images are blocked in this preview.",
   "closePreview": "Close preview",
-  "confirmTemplateReset": "Restore the native template?"
+  "confirmTemplateReset": "Restore the native template?",
+  "appearance": "Appearance",
+  "appearanceHint": "Customize your email header, footer, logo and colors. Header and footer need both HTML and plain-text versions. A logo needs an HTTPS URL and alternative text.",
+  "inherited": "Uses your English appearance when this language has no customization.",
+  "noAppearance": "No personal appearance configured.",
+  "headerHtml": "HTML header",
+  "headerText": "Plain-text header",
+  "footerHtml": "HTML footer",
+  "footerText": "Plain-text footer",
+  "logoUrl": "Logo HTTPS URL",
+  "logoAlt": "Logo alternative text",
+  "accentColor": "Accent color (#RRGGBB)",
+  "backgroundColor": "Background color (#RRGGBB)",
+  "confirmAppearanceReset": "Restore the default appearance?",
+  "clearField": "Clear field"
 } as const;

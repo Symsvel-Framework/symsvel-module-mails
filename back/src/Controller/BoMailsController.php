@@ -324,17 +324,7 @@ final readonly class BoMailsController
             if ($appearance->isEmpty() && $locale !== 'en') {
                 $appearance = $this->appearances->find('en') ?? $appearance;
             }
-            $sampleLocale = str_starts_with($locale, 'fr') ? 'fr' : 'en';
-            $subject = $this->translator->trans('preview.subject', [], 'mails', $sampleLocale);
-            $text = $this->translator->trans('preview.body', [], 'mails', $sampleLocale);
-            $label = $this->translator->trans('preview.link', [], 'mails', $sampleLocale);
-            $url = 'https://example.invalid/mail-preview';
-            $html = $this->customizationRenderer->renderStaticPart(
-                '<p>'.htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</p><p><a href="'.$url.'" data-mail-button="true">'.htmlspecialchars($label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</a></p>',
-                'html',
-                $appearance->accentColor,
-            );
-            $mail = $this->appearanceRenderer->apply(new RenderedMail($subject, $html, $text."\n".$url), $appearance, $locale);
+            $mail = (new \SymSvel\Module\Mails\Mail\MailAppearancePreview($this->customizationRenderer, $this->appearanceRenderer, $this->translator))->render($appearance, $locale);
         } catch (MailCustomizationViolation $e) {
             return self::reply(['error' => self::violationData($e)], 422);
         }

@@ -3,10 +3,12 @@
   import { copy } from './presentation';
   import { sourceToEditor, replaceEditorContent, editorToSource, rangeInside, insertFragment, formatSelection, convertSelectedLink } from './visual-editor';
 
-  let { source, language, disabled = false, onChange, onFocus }: {
+  let { source, language, disabled = false, editorId = 'mail-html', label, onChange, onFocus }: {
     source: string;
     language: string;
     disabled?: boolean;
+    editorId?: string;
+    label?: string;
     onChange: (value: string) => void;
     onFocus: () => void;
   } = $props();
@@ -134,12 +136,12 @@
 {#if !compatible}<p role="status">{copy(language, 'visualUnavailable')}</p>{/if}
 {#if rejected}<p role="alert">{copy(language, 'visualRejected')}</p>{/if}
 <div
-  id="mail-html"
+  id={editorId}
   class="editable"
   bind:this={root}
   use:mountEditor
   role="textbox"
-  aria-label={copy(language, 'html')}
+  aria-label={label ?? copy(language, 'html')}
   aria-multiline="true"
   aria-disabled={disabled || !compatible}
   tabindex={disabled || !compatible ? -1 : 0}

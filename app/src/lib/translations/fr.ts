@@ -113,5 +113,19 @@ export default {
   "preview": "Prévisualiser",
   "previewHint": "Aperçu avec des données fictives. Aucun e-mail envoyé. Les images externes sont bloquées dans cet aperçu.",
   "closePreview": "Fermer l’aperçu",
-  "confirmTemplateReset": "Restaurer le modèle natif ?"
+  "confirmTemplateReset": "Restaurer le modèle natif ?",
+  "appearance": "Apparence",
+  "appearanceHint": "Personnalisez l’en-tête, le pied de page, le logo et les couleurs. L’en-tête et le pied de page nécessitent une version HTML et texte brut. Le logo nécessite une URL HTTPS et un texte alternatif.",
+  "inherited": "Utilise votre apparence anglaise en l’absence de personnalisation dans cette langue.",
+  "noAppearance": "Aucune apparence personnelle configurée.",
+  "headerHtml": "En-tête HTML",
+  "headerText": "En-tête texte brut",
+  "footerHtml": "Pied de page HTML",
+  "footerText": "Pied de page texte brut",
+  "logoUrl": "URL HTTPS du logo",
+  "logoAlt": "Texte alternatif du logo",
+  "accentColor": "Couleur d’accent (#RRGGBB)",
+  "backgroundColor": "Couleur de fond (#RRGGBB)",
+  "confirmAppearanceReset": "Restaurer l’apparence par défaut ?",
+  "clearField": "Vider le champ"
 } as const;

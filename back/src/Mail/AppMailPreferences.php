@@ -99,6 +99,17 @@ final readonly class AppMailPreferences
         });
     }
 
+    public function previewAppearance(#[\SensitiveParameter] string $bearer, string $locale, MailAppearance $draft, MailAppearancePreview $preview): RenderedMail
+    {
+        return $this->guard->writeForBearer($bearer, function (int $ownerId) use ($locale, $draft, $preview): RenderedMail {
+            $this->assertAppearanceLocale($ownerId, $locale);
+            if ($draft->isEmpty() && $locale !== 'en') {
+                $draft = $this->repository->appearance($ownerId, 'en')['value'] ?? $draft;
+            }
+            return $preview->render($draft, $locale);
+        });
+    }
+
     private function assertAppearanceLocale(int $ownerId, string $locale): void
     {
         if (!in_array($locale, $this->catalog->appearanceLocales($ownerId), true)) {

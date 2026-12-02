@@ -111,6 +111,7 @@ final class MailsBundle extends AbstractBundle
         $builder->register(DoctrineMailAppearanceRepository::class)->setAutowired(true);
         $builder->setAlias(MailAppearanceRepositoryInterface::class, DoctrineMailAppearanceRepository::class);
         $builder->register(MailAppearanceRenderer::class)->setAutowired(true);
+        $builder->register(\SymSvel\Module\Mails\Mail\MailAppearancePreview::class)->setAutowired(true);
         $builder->register(MailAppearanceManager::class)->setAutowired(true);
         $builder->register(MailCustomizationManager::class)->setAutowired(true);
         $builder->register(DoctrineMailCustomizationRepository::class)->setAutowired(true);

@@ -352,7 +352,10 @@ final class AppMailWriteGuardTest extends TestCase
             new \SymSvel\Module\Mails\Mail\ConfiguredMailSender(new \SymSvel\Module\Mails\Mail\MailSender($mailer), $settings),
             new \Symfony\Component\Translation\Translator('en'),
         );
-        $controller = new \SymSvel\Module\Mails\Controller\AppMailsController($facade, $verificationService, $restricted, $twig);
+        $controller = new \SymSvel\Module\Mails\Controller\AppMailsController(
+            $facade, $verificationService, $restricted, $twig,
+            new \SymSvel\Module\Mails\Mail\MailAppearancePreview($restricted, $appearance, new \Symfony\Component\Translation\Translator('en')),
+        );
         $request = static fn (string $method, ?string $token = null, ?array $payload = null) =>
             \Symfony\Component\HttpFoundation\Request::create('/api/mails', $method, [], [], [], [
                 'HTTP_AUTHORIZATION' => $token === null ? '' : 'Bearer '.$token,
@@ -380,6 +383,19 @@ final class AppMailWriteGuardTest extends TestCase
         $appearanceData = json_decode($controller->showAppearance($request('GET', $a), 'fr')->getContent(), true)['data'];
         self::assertTrue($appearanceData['inherited']);
         self::assertSame('#112233', $appearanceData['effective']['accentColor']);
+        $emptyAppearance = get_object_vars(new \SymSvel\Module\Mails\Mail\MailAppearance());
+        $sample = $controller->previewAppearance($request('POST', $a, $emptyAppearance), 'fr');
+        self::assertSame(200, $sample->getStatusCode());
+        self::assertStringContainsString('#112233', json_decode($sample->getContent(), true)['data']['html']);
+        $sample = $controller->previewAppearance($request('POST', $b, $emptyAppearance), 'fr');
+        self::assertStringContainsString('#445566', json_decode($sample->getContent(), true)['data']['html']);
+        $sample = $controller->previewAppearance($request('POST', $a, array_replace($emptyAppearance, ['accentColor' => '#ABCDEF'])), 'en');
+        self::assertSame(200, $sample->getStatusCode());
+        self::assertStringContainsString('#ABCDEF', json_decode($sample->getContent(), true)['data']['html']);
+        self::assertSame('#112233', $store->appearance(7, 'en')['value']->accentColor);
+        self::assertNull($store->appearance(7, 'fr')['value']);
+        self::assertSame(422, $controller->previewAppearance($request('POST', $a, array_replace($emptyAppearance, ['accentColor' => 'red'])), 'en')->getStatusCode());
+        self::assertSame(404, $controller->previewAppearance($request('POST', $a, $emptyAppearance), 'de')->getStatusCode());
         self::assertSame(400, $controller->updateSender($request('PUT', $a, ['email' => null, 'name' => 'Shop', 'revision' => null, 'verified' => true]))->getStatusCode());
         self::assertSame(422, $controller->updateSender($request('PUT', $b, ['email' => 'invalid', 'name' => null, 'revision' => null]))->getStatusCode());
         self::assertSame(400, $controller->requestVerification($request('POST', $a, ['revision' => null, 'locale' => 'en']))->getStatusCode());

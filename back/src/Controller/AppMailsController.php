@@ -32,6 +32,7 @@ final readonly class AppMailsController
         private AppMailVerificationService $verification,
         private MailCustomizationRenderer $restricted,
         private Environment $twig,
+        private \SymSvel\Module\Mails\Mail\MailAppearancePreview $appearancePreview,
     ) {}
 
     #[Route('/templates', name: 'list', methods: ['GET'])]
@@ -203,6 +204,18 @@ final readonly class AppMailsController
             return MailJsonRequest::reply(['data' => get_object_vars(
                 $this->preferences->preview($bearer, $id, $locale, new MailCustomization(...$payload)),
             )]);
+        });
+    }
+
+    #[Route('/appearance/{locale}/preview', name: 'appearance_preview', requirements: ['locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['POST'])]
+    public function previewAppearance(Request $request, string $locale): JsonResponse
+    {
+        return $this->run($request, function (string $bearer) use ($request, $locale): JsonResponse {
+            $payload = MailJsonRequest::payload($request, self::APPEARANCE_FIELDS);
+            if ($payload instanceof JsonResponse) return $payload;
+            return MailJsonRequest::reply(['data' => get_object_vars($this->preferences->previewAppearance(
+                $bearer, $locale, new MailAppearance(...$payload), $this->appearancePreview,
+            ))]);
         });
     }
 
