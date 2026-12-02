@@ -6,6 +6,7 @@ const token = /^\{\{\s*[a-zA-Z_][a-zA-Z0-9_]*\s*\}\}$/;
 
 function validHref(value: string): boolean {
   if (token.test(value)) return true;
+  if (/[{}]/.test(value)) return false;
   if (!/^https?:\/\//i.test(value) || Array.from(value).some(character => {
     const code = character.charCodeAt(0);
     return code <= 32 || code === 127 || character === '\\';
@@ -52,7 +53,7 @@ function copyChildren(doc: Document, parent: ParentNode, toEditor: boolean): Doc
 }
 
 export function sourceToEditor(doc: Document, source: string): DocumentFragment | null {
-  if (/<!doctype\b|<\s*\/?\s*(?:html|head|body)\b|<\?|{%|{#/i.test(source)) return null;
+  if (/<!|<\s*\/?\s*(?:html|head|body)\b|<\?|{%|{#/i.test(source)) return null;
   const template = doc.createElement('template');
   template.innerHTML = source;
   return copyChildren(doc, template.content, true);

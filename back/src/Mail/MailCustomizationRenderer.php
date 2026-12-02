@@ -146,11 +146,26 @@ final class MailCustomizationRenderer
 
     private function html(string $source, array $definitions, array $variables, array &$seen, ?string $accent): string
     {
+        // Reject document boundaries before libxml can relocate or silently discard them.
+        // Escaped literal examples (&lt;body&gt;) remain ordinary text.
+        if (preg_match('/<\s*\/?\s*(?:html|head|body)\b|<!|<\?/i', $source)) {
+            throw new MailCustomizationViolation('invalid_html_element', 'html');
+        }
         $doc = new \DOMDocument('1.0', 'UTF-8');
         $loaded = $doc->loadHTML('<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>'.$source.'</body></html>', LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
         $body = $doc->getElementsByTagName('body')->item(0);
         if (!$loaded || !$body instanceof \DOMElement) {
             throw new MailCustomizationViolation('invalid_html', 'html');
+        }
+        $head = $doc->getElementsByTagName('head')->item(0);
+        // Only our own encoding marker may exist outside the editable body.
+        if (!$head instanceof \DOMElement || $head->childNodes->length !== 1
+            || !$head->firstChild instanceof \DOMElement || $head->firstChild->tagName !== 'meta'
+            || $head->firstChild->getAttribute('charset') !== 'UTF-8'
+            || $head->firstChild->attributes->length !== 1
+            || $head->attributes->length !== 0 || $body->attributes->length !== 0
+            || $doc->documentElement?->attributes->length !== 0) {
+            throw new MailCustomizationViolation('invalid_html_element', 'html');
         }
         $result = '';
         foreach ($body->childNodes as $node) {
@@ -192,6 +207,11 @@ final class MailCustomizationRenderer
                 }
                 $href = $this->value($definition, $variables, 'html');
                 $linkVariable = $definition->name;
+            }
+            // The complete href may be a declared URL token, never a partial expression.
+            // Check before accepting a literal URL (FILTER_VALIDATE_URL may accept braces).
+            if ($linkVariable === null && preg_match('/[{}]/', $href)) {
+                throw new MailCustomizationViolation('invalid_url', 'html');
             }
             $this->assertUrl($href, $linkVariable);
             $attributes = ' href="'.$this->escape($href).'"';

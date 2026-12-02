@@ -1,6 +1,6 @@
 # Personnalisation native des e-mails (chantier isolé)
 
-Statut : contrat, persistance, rendu restreint, apparence globale, API et éditeur BO, non livrés. Cette branche prépare le remplacement du projet Mail Custom prévu par l'ADR 0002. L'ADR central et les fournisseurs natifs seront actualisés lors de l'intégration coordonnée, après les releases du socle en cours. Aucun changement dans Back, Core, dev ou main.
+Statut : lots fonctionnels 1 à 8 implémentés et validés en CI isolée, non livrés ; qualification du lot 9 en cours. Cette branche prépare le remplacement du projet Mail Custom prévu par l'ADR 0002. L'ADR central et les fournisseurs natifs seront actualisés lors de l'intégration coordonnée, après les releases du socle en cours. Aucun changement dans Back, Core, dev ou main.
 
 ## Contrat des variables
 
@@ -100,3 +100,9 @@ Un module métier résout lui-même le compte, ses droits, les destinataires, la
 L'expéditeur contextuel est indépendant du contenu : MailSenderIdentity(email, name) vérifie la syntaxe, pas la propriété de l'adresse. ConfiguredMailSender::sendForContext(mail, recipient, identity) utilise exclusivement le transport enregistré dans Settings, sans lire ni modifier l'expéditeur global. Le propriétaire métier doit vérifier l'adresse, autoriser l'envoi et respecter les domaines autorisés par son fournisseur SMTP/Brevo. Pour un transport réellement spécifique à chaque compte, la sélection et les secrets relèvent d'un module métier/transport dédié ; ce lot n'introduit aucun DSN dynamique. L'ancien render/send reste inchangé pour les mails globaux. Aucun endpoint public ou BO contextuel ajouté : les modules métier portent leur stockage, ACL, écrans, traductions et tests d'isolation des comptes, y compris les jobs asynchrones. Le code de Mails ne prouve pas l'autorisation métier d'un snapshot fourni.
 
 Exemple : deux centres de formation peuvent envoyer une invitation de cours avec des apparences et expéditeurs distincts, sans modification de Settings. Tests : rendus successifs A/B/A, absence de lecture globale, valeurs natives, aperçu fictif, rejet des variables manquantes, apparence invalide, langue et modèle non opt-in ; expéditeurs explicites, transport absent, injection d'en-tête. Qualification dans le premier module métier réel à effectuer séparément.
+
+## Qualification du rendu (lot 9A)
+
+Rejet des délimiteurs de document (html/head/body, déclarations et instructions) avant parsing, et contrôle de l'en-tête injecté par le moteur. Le parser ne doit pas faire disparaître silencieusement une partie déclarative non autorisée. Un href littéral ne peut contenir d'accolades, même issues d'entités HTML ; le seul jeton autorisé en href reste une variable URL complète. Les URL statiques encodées (%7B et %7D) et le texte HTML échappé restent valides. Même règle dans la projection visuelle du BO. Tests de non-régression PHP et Chromium, couverture des catalogues Symfony FR/EN (dont les paramètres de l'objet de test). Les routes sont importées par le mécanisme Symfony attribute de ComposerModuleRouteSynchronizer ; le CT du projet assemblé reste nécessaire.
+
+La qualification suivante doit encore résoudre le contrôle atomique édition/restauration et les écritures concurrentes, puis les raccordements Admins, Auth, GDPR, ACLs/Languages et les alertes, sans les introduire dans les branches en cours de release.

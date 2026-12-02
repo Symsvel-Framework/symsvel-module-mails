@@ -23,7 +23,10 @@ describe('Restricted visual mail editor', () => {
       '<a href="https://example.test" data-mail-button="false">Bad</a>',
       '<script>alert(1)</script>',
       '{% if value %}<p>Text</p>{% endif %}',
-      '<html><body>Text</body></html>'
+      '<html><body>Text</body></html>',
+      '<a href="https://example.test/?q={{name}}">Mixed</a>',
+      '<a href="https://example.test/?q=&#123;&#123;name&#125;&#125;">Mixed</a>',
+      '<p>Hello</p><!-- comment -->'
     ]) expect(sourceToEditor(document, source)).toBeNull();
   });
   it('rejects whitespace, ASCII controls and backslashes in link destinations', () => {
@@ -31,6 +34,14 @@ describe('Restricted visual mail editor', () => {
       expect(sourceToEditor(document, '<a href="https://example.test/a' + character + 'b">Link</a>')).toBeNull();
     }
     expect(sourceToEditor(document, '<a href="https://example.test/a%20b">Link</a>')).not.toBeNull();
+  });
+  it('preserves escaped document markup and encoded static URLs', () => {
+    const source = '<p>&lt;body&gt;</p><a href="https://example.test/?q=%7Btext%7D">Help</a>';
+    const root = document.createElement('div');
+    const fragment = sourceToEditor(document, source);
+    expect(fragment).not.toBeNull();
+    root.append(fragment!);
+    expect(editorToSource(root)).toBe(source);
   });
   it('replaces only the owned editable children and clears unsupported content', () => {
     const root = document.createElement('div');

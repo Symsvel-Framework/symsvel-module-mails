@@ -1,5 +1,7 @@
 # Mails : intégration Settings
 
+> **État courant de la branche de personnalisation native :** voir le [guide FR](guides/mail-customization.md) et [EN](guides/mail-customization.en.md). Le journal historique ci-dessous décrit les étapes précédentes, pas les contraintes actuelles. Le fallback par défaut du renderer est EN ; Mails possède désormais deux tables de personnalisation et dépend de Settings et ACLs au runtime. L'interface BO est implémentée, non publiée. Les raccordements intermodules et CT restent à réaliser.
+
 Le module Mails déclare ses paramètres applicatifs auprès de Settings via `MailsSettingDefinitionProvider`, implémentation de `SettingDefinitionProviderInterface`. `MailsBundle::loadExtension()` enregistre explicitement le fournisseur comme service Symfony autoconfiguré ; l'interface porte le tag `symsvel.settings.definition_provider`.
 
 L'inventaire Composer de Tooling associe ce fournisseur au module `mails`. Le registre Settings qualifie les clés courtes :

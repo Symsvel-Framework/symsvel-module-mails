@@ -86,9 +86,23 @@ final class MailCustomizationRendererTest extends TestCase
         yield 'script' => [new MailCustomization(html: '<script>alert(1)</script><a href="{{ resetUrl }}">Go</a>'), 'invalid_html_element'];
         yield 'unsafe scheme' => [new MailCustomization(html: '<a href="javascript:alert(1)">Go</a>'), 'invalid_url'];
         yield 'mixed href' => [new MailCustomization(html: '<a href="https://example.test/?x={{ resetUrl }}">Go</a>'), 'invalid_url'];
+        yield 'mixed href without spaces' => [new MailCustomization(html: '<a href="https://example.test/?x={{resetUrl}}">Go</a><a href="{{ resetUrl }}">Reset</a>'), 'invalid_url'];
+        yield 'encoded mixed href' => [new MailCustomization(html: '<a href="https://example.test/?x=&#123;&#123;resetUrl&#125;&#125;">Go</a><a href="{{ resetUrl }}">Reset</a>'), 'invalid_url'];
+        yield 'document body' => [new MailCustomization(html: '<body><a href="{{ resetUrl }}">Go</a></body>'), 'invalid_html_element'];
+        yield 'document head' => [new MailCustomization(html: '<head><title>Ignored</title></head><a href="{{ resetUrl }}">Go</a>'), 'invalid_html_element'];
+        yield 'document doctype' => [new MailCustomization(html: '<!DOCTYPE html><a href="{{ resetUrl }}">Go</a>'), 'invalid_html_element'];
+        yield 'document processing instruction' => [new MailCustomization(html: '<?example?><a href="{{ resetUrl }}">Go</a>'), 'invalid_html_element'];
         yield 'empty link' => [new MailCustomization(html: '<a href="{{ resetUrl }}">&nbsp;</a>'), 'empty_link'];
         yield 'subject newline' => [new MailCustomization("Subject\nBcc: other@example.test"), 'invalid_subject'];
         yield 'empty content' => [new MailCustomization(''), 'invalid_content'];
+    }
+
+    public function testEscapedMarkupAndPercentEncodedLiteralUrlRemainValid(): void
+    {
+        $source = new MailCustomization(html: '<p>&lt;body&gt;</p><a href="https://example.test/?q=%7Btext%7D">Help</a><a href="{{ resetUrl }}">Reset</a>');
+        $result = (new MailCustomizationRenderer())->render($this->template(), $source, $this->values());
+        self::assertStringContainsString('&lt;body&gt;', $result->html);
+        self::assertStringContainsString('https://example.test/?q=%7Btext%7D', $result->html);
     }
 
     public function testRejectsRuntimeUrlAndSubjectInjection(): void
