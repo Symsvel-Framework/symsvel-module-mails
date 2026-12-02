@@ -1,0 +1,91 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import { page } from 'vitest/browser';
+import { appApi } from '../../api/session';
+import { ApiError } from '../../api/client';
+import ProfileMailTransport from './ProfileMailTransport.svelte';
+import ProfileMailTab from './ProfileMailTab.svelte';
+
+vi.mock('../../api/session', () => ({ appApi: vi.fn() }));
+const api = vi.mocked(appApi);
+const empty = { configuration: null, revision: null, unreadable: false };
+const revision = 'a'.repeat(32);
+const summary = { configuration: { host: 'smtp.example.com', port: 465, username: 'login', hasPassword: true }, revision, unreadable: false };
+beforeEach(() => { api.mockReset(); });
+afterEach(() => { vi.restoreAllMocks(); });
+
+describe('Individual transport configuration', () => {
+  for (const enabled of [false, true]) {
+    it('shows transport only when the server permits it: ' + enabled, async () => {
+      api.mockImplementation(async path => {
+        if (path === '/api/mails/templates') return { data: [], appearanceLocales: ['en'], customTransportEnabled: enabled };
+        if (path === '/api/mails/sender') return { data: { customization: null, revision: null, verified: false } };
+        if (path === '/api/mails/transport') return { data: empty };
+        throw new Error('Unexpected request');
+      });
+      render(ProfileMailTab, { language: 'en' });
+      await expect.element(page.getByLabelText('Sender name')).toBeEnabled();
+      const link = page.getByRole('button', { name: 'Transport', exact: true });
+      if (enabled) {
+        await link.click();
+        await expect.element(page.getByLabelText('SMTP server')).toBeEnabled();
+      } else {
+        await expect.element(link).not.toBeInTheDocument();
+        expect(api.mock.calls.some(([path]) => path === '/api/mails/transport')).toBe(false);
+      }
+    });
+  }
+
+  it('saves exact configuration, clears password and never activates it', async () => {
+    let saved = false;
+    api.mockImplementation(async (path, init) => {
+      expect(path).toBe('/api/mails/transport');
+      if (init?.method === 'PUT') {
+        expect(JSON.parse(String(init.body))).toEqual({ host: 'smtp.example.com', port: '465', username: 'login', password: 'fixture-secret', revision: null });
+        saved = true;
+        return { status: 'updated' };
+      }
+      return { data: saved ? summary : empty };
+    });
+    render(ProfileMailTransport, { language: 'en' });
+    await page.getByLabelText('SMTP server').fill('smtp.example.com');
+    await page.getByLabelText('Port and encryption').selectOptions('465');
+    await page.getByLabelText('SMTP username').fill('login');
+    await page.getByLabelText('SMTP password').fill('fixture-secret');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.element(page.getByText('SMTP configuration saved, not activated.')).toBeVisible();
+    await expect.element(page.getByLabelText('SMTP password')).toHaveValue('');
+    await expect.element(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  });
+
+  it('clears password and fences uncertain writes until refresh', async () => {
+    api.mockImplementation(async (_path, init) => {
+      if (init?.method === 'PUT') throw new ApiError('Conflict', 409, 'revision_conflict');
+      return { data: summary };
+    });
+    render(ProfileMailTransport, { language: 'en' });
+    await page.getByLabelText('SMTP password').fill('fixture-secret');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.element(page.getByText('Refresh before making another change. The password has been cleared.')).toBeVisible();
+    await expect.element(page.getByLabelText('SMTP password')).toHaveValue('');
+    await expect.element(page.getByLabelText('SMTP server')).toBeDisabled();
+    expect(api.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
+  });
+
+  it('resets unreadable configuration with its own revision', async () => {
+    let removed = false;
+    api.mockImplementation(async (_path, init) => {
+      if (init?.method === 'DELETE') {
+        expect(JSON.parse(String(init.body))).toEqual({ revision });
+        removed = true;
+        return { status: 'reset' };
+      }
+      return { data: removed ? empty : { configuration: null, revision, unreadable: true } };
+    });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(ProfileMailTransport, { language: 'en' });
+    await expect.element(page.getByRole('alert')).toHaveTextContent('Configuration cannot be read.');
+    await page.getByRole('button', { name: 'Restore defaults', exact: true }).click();
+    await expect.element(page.getByText('No individual configuration.')).toBeVisible();
+  });
+});

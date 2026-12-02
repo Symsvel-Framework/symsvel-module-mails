@@ -3,16 +3,19 @@
   import ProfileMails from './ProfileMails.svelte';
   import ProfileMailAppearance from './ProfileMailAppearance.svelte';
   import ProfileMailTemplates from './ProfileMailTemplates.svelte';
-  import { copy } from './profile-mails';
+  import ProfileMailTransport from './ProfileMailTransport.svelte';
+  import { copy, loadMailCatalogue } from './profile-mails';
 
   let { language }: { language: string } = $props();
-  const sections = ['sender', 'appearance', 'templates'] as const;
-  type Section = typeof sections[number];
+  type Section = 'sender' | 'appearance' | 'templates' | 'transport';
+  let transportAllowed = $state(false);
+  const sections = $derived<Section[]>(transportAllowed ? ['sender', 'appearance', 'templates', 'transport'] : ['sender', 'appearance', 'templates']);
   let section = $state<Section>('sender');
   let sender = $state<ReturnType<typeof ProfileMails>>();
   let appearance = $state<ReturnType<typeof ProfileMailAppearance>>();
   let templates = $state<ReturnType<typeof ProfileMailTemplates>>();
-  const current = $derived(section === 'sender' ? sender : section === 'appearance' ? appearance : templates);
+  let transport = $state<ReturnType<typeof ProfileMailTransport>>();
+  const current = $derived(section === 'sender' ? sender : section === 'appearance' ? appearance : section === 'templates' ? templates : transport);
   const busy = $derived(current?.isBusy() ?? false);
 
   export function hasUnsavedChanges(): boolean {
@@ -29,10 +32,14 @@
   }
 
   function select(next: Section): void {
-    if (next !== section && canLeave()) section = next;
+    if (next !== section && sections.includes(next) && canLeave()) section = next;
   }
 
   onMount(() => {
+    let mounted = true;
+    void loadMailCatalogue().then(catalogue => {
+      if (mounted) transportAllowed = catalogue?.customTransportEnabled === true;
+    });
     const beforeUnload = (event: BeforeUnloadEvent): void => {
       if (hasUnsavedChanges() || isBusy()) {
         event.preventDefault();
@@ -40,7 +47,7 @@
       }
     };
     window.addEventListener('beforeunload', beforeUnload);
-    return () => window.removeEventListener('beforeunload', beforeUnload);
+    return () => { mounted = false; window.removeEventListener('beforeunload', beforeUnload); };
   });
 </script>
 
@@ -59,8 +66,10 @@
     <ProfileMails bind:this={sender} {language} />
   {:else if section === 'appearance'}
     <ProfileMailAppearance bind:this={appearance} {language} />
-  {:else}
+  {:else if section === 'templates'}
     <ProfileMailTemplates bind:this={templates} {language} />
+  {:else if transportAllowed}
+    <ProfileMailTransport bind:this={transport} {language} />
   {/if}
 </section>
 
