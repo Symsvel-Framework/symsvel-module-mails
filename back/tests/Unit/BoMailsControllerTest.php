@@ -24,6 +24,9 @@ use SymSvel\Module\Mails\Mail\MailTemplateRegistry;
 use SymSvel\Module\Mails\Mail\MailTemplateVariable;
 use SymSvel\Module\Mails\Permission\MailsPermissionProvider;
 use Twig\Environment;
+use SymSvel\Module\Mails\Mail\RegisteredMailRenderer;
+use Symfony\Component\Translation\Translator;
+use Symfony\Component\Translation\Loader\ArrayLoader as TranslationArrayLoader;
 use Twig\Loader\ArrayLoader;
 
 final class BoMailsControllerTest extends TestCase
@@ -54,10 +57,15 @@ final class BoMailsControllerTest extends TestCase
         $appearance = $this->createMock(MailAppearanceRepositoryInterface::class);
         $restricted = new MailCustomizationRenderer();
         $appearanceRenderer = new MailAppearanceRenderer($restricted);
+        $twig = new Environment(new ArrayLoader(['s' => 'Reset', 'h' => '<a href="{{ resetUrl }}">Reset</a>', 't' => '{{ resetUrl }}']));
+        $translator = new Translator('en');
+        $translator->addLoader('array', new TranslationArrayLoader());
+        $translator->addResource('array', ['preview.subject' => 'Sample message', 'preview.body' => 'Sample body', 'preview.link' => 'Open link'], 'en', 'mails');
+        $translator->addResource('array', ['preview.subject' => 'Exemple de message', 'preview.body' => 'Exemple', 'preview.link' => 'Ouvrir'], 'fr', 'mails');
         $controller = new BoMailsController($gate, $registry, $store,
             new MailCustomizationManager($registry, $store, $restricted), $restricted,
             $appearance, new MailAppearanceManager($appearance, $appearanceRenderer), $appearanceRenderer,
-            new Environment(new ArrayLoader(['s' => 'Reset', 'h' => '<a href="{{ resetUrl }}">Reset</a>', 't' => '{{ resetUrl }}'])));
+            $twig, new RegisteredMailRenderer($registry, $twig, $store, $restricted, null, $appearance, $appearanceRenderer), $translator);
         return [$controller, $store, $appearance];
     }
 
@@ -104,6 +112,7 @@ final class BoMailsControllerTest extends TestCase
             $controller->update($r, self::ID, 'en'), $controller->reset($r, self::ID, 'en'),
             $controller->showAppearance($r, 'en'), $controller->updateAppearance($r, 'en'),
             $controller->resetAppearance($r, 'en'),
+            $controller->preview($r, self::ID, 'en'), $controller->previewAppearance($r, 'en'),
         ] as $response) {
             self::assertSame($status, $response->getStatusCode());
         }
@@ -167,5 +176,41 @@ final class BoMailsControllerTest extends TestCase
         self::assertSame(200, $controller->resetAppearance(self::request(), 'fr')->getStatusCode());
         self::assertSame(404, $controller->updateAppearance(self::request(get_object_vars($value)), 'de')->getStatusCode());
         self::assertSame(403, $controller->update(self::request(), self::ID, 'en')->getStatusCode());
+    }
+
+    public function testPreviewIsStrictSyntheticAndNeverWrites(): void
+    {
+        [$controller, $store, $appearance] = $this->fixture(['list', 'templates:edit', 'appearance:edit']);
+        foreach ([$store, $appearance] as $repo) {
+            $repo->expects(self::never())->method('save');
+            $repo->expects(self::never())->method('delete');
+        }
+        $store->expects(self::never())->method('find');
+        $appearance->method('find')->willReturn(new MailAppearance(accentColor: '#112233'));
+        $request = self::request(['subject' => 'Draft', 'html' => '<a href="{{ resetUrl }}" data-mail-button="true">Reset</a>', 'text' => null]);
+        $response = $controller->preview($request, self::ID, 'en');
+        self::assertSame(200, $response->getStatusCode());
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        $mail = self::body($response)['data'];
+        self::assertSame('Draft', $mail['subject']);
+        self::assertStringContainsString('https://example.invalid/mail-preview', $mail['html']);
+        self::assertStringContainsString('background-color:#112233', $mail['html']);
+        self::assertSame('https://example.invalid/mail-preview', $mail['text']);
+        $invalid = self::request(['subject' => null, 'html' => '<p>Missing</p>', 'text' => null]);
+        self::assertSame(422, $controller->preview($invalid, self::ID, 'en')->getStatusCode());
+        self::assertSame(409, $controller->preview($request, 'legacy.notice', 'en')->getStatusCode());
+        $look = $controller->previewAppearance(self::request(get_object_vars(new MailAppearance(accentColor: '#FFFFFF'))), 'fr');
+        self::assertSame(200, $look->getStatusCode());
+        self::assertSame('Exemple de message', self::body($look)['data']['subject']);
+        self::assertStringContainsString('background-color:#FFFFFF;color:#000000', self::body($look)['data']['html']);
+    }
+
+    public function testReadOnlyUserCannotSubmitPreviewDrafts(): void
+    {
+        [$controller, $store, $appearance] = $this->fixture(['list']);
+        $store->expects(self::never())->method('find');
+        $appearance->expects(self::never())->method('find');
+        self::assertSame(403, $controller->preview(self::request(), self::ID, 'en')->getStatusCode());
+        self::assertSame(403, $controller->previewAppearance(self::request(), 'en')->getStatusCode());
     }
 }

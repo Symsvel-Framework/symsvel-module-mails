@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copy, errorCopy, contentDraft, appearanceDraft, draftViolations, variableToken, insertAt, linkMarkup, linkAtSelection, changeLinkPresentation, type Variable } from './presentation';
+import { copy, errorCopy, contentDraft, appearanceDraft, draftViolations, variableToken, insertAt, linkMarkup, linkAtSelection, changeLinkPresentation, previewDocument, type Variable } from './presentation';
 
 const url: Variable = {name: 'resetUrl', kind: 'url', requiredIn: ['html', 'text'], descriptionKey: 'bo.auth.mail.reset_url'};
 describe('Mails editor presentation', () => {
@@ -40,5 +40,14 @@ describe('Action links', () => {
     expect(button).toBe('<a href="{{ resetUrl }}" data-mail-button="true">Reset</a>');
     expect(changeLinkPresentation(button, false)).toBe(link);
     expect(linkAtSelection(source, 0, 0)).toBeNull();
+  });
+});
+
+describe('Preview isolation', () => {
+  it('places a restrictive CSP before the rendered content', () => {
+    const source = previewDocument('<p>Draft</p>');
+    expect(source).toContain("default-src 'none'");
+    expect(source).toContain("img-src 'none'");
+    expect(source.endsWith('<p>Draft</p>')).toBe(true);
   });
 });

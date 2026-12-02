@@ -53,3 +53,7 @@ Dans le corps HTML, ajoutez un lien en renseignant son libellé et son URL (ou v
 ### Édition visuelle
 
 Le corps HTML dispose d'un mode visuel léger et d'un mode source. Sélectionnez le texte à mettre en forme, ou placez le curseur pour insérer une variable ou un lien. Le collage conserve uniquement le texte ; les styles externes ne sont pas importés. Les contenus non compatibles restent intacts et peuvent être consultés/modifiés en mode source. La couleur réelle des boutons sera visible dans l'aperçu serveur.
+
+### Prévisualisation
+
+Le bouton Prévisualiser affiche le brouillon, son objet et ses versions HTML/texte avec des données fictives. Aucun enregistrement ou envoi. Les ressources externes (dont le logo) sont bloquées dans l'aperçu pour éviter les requêtes vers des tiers. Le rendu du mail réel les conserve. Corrigez les erreurs signalées avant enregistrement.

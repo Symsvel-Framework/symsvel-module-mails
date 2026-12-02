@@ -78,3 +78,9 @@ Chromium browser tests cover projection, rejection, conversion, selection, typin
 ### Increment 6C QA fix
 
 A Svelte action exclusively owns the editable subtree, without declarative children. Reconstruction and recovery use the projection helper; the component no longer directly calls replaceChildren. Inert anchors have no href, so no additional click handler is required and keyboard selection remains native. URLs are checked character by character (ASCII 0 to 32, DEL and backslash rejected), without disabling ESLint rules. Browser tests cover replacement, rejected characters and acceptance of an encoded URL.
+
+## Server preview (increment 7A)
+
+POST to /apibo/mails/templates/{id}/{locale}/preview or /apibo/mails/appearance/{locale}/preview with the same JSON as PUT. List and corresponding edit ACLs are required. No save, transport, real account or token. Opted-in variables receive fictional values (example.invalid URL); non-opted-in templates have no preview. Strict rendering reuses validation, native composition and effective appearance; errors are returned without silent fallback. Empty appearance simulates reset and EN fallback. The appearance sample uses the FR/EN Symfony mails translation domain.
+
+BO displays subject, HTML and text for the current draft; edits invalidate the preview. HTML is in a sandboxed iframe with no permissions, inert container and CSP blocking scripts and external resources, including logos (real delivery retains them). Links cannot be clicked. Tests cover ACL denial, fictional data, no writes, button rendering and CSP. Full browser qualification and test sending remain separate.

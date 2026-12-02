@@ -11,3 +11,7 @@ In the HTML body, add a link with its label and URL (or URL variable), then choo
 ### Visual editing
 
 The HTML body offers lightweight visual and source modes. Select text to format, or position the cursor to insert a variable or link. Paste retains plain text only; external styles are not imported. Unsupported content remains intact and can be inspected/edited in source mode. The server preview will display the actual button color.
+
+### Preview
+
+Preview displays the current draft, subject and HTML/plain-text versions using fictional data. Nothing is saved or sent. External resources, including the logo, are blocked in the preview to avoid third-party requests. Actual delivery retains them. Fix reported errors before saving.

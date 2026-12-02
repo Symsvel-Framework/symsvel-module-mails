@@ -99,5 +99,8 @@ export default {
   "sourceMode": "Éditer la source HTML",
   "visualUnavailable": "Ce contenu ne peut pas être représenté dans l’éditeur visuel. Utilisez le mode source ; aucun contenu n’a été modifié.",
   "visualRejected": "Format non autorisé : le dernier contenu valide a été conservé.",
-  "visualSelection": "Sélectionnez un texte simple dans le même bloc, ou utilisez le mode source."
+  "visualSelection": "Sélectionnez un texte simple dans le même bloc, ou utilisez le mode source.",
+  "preview": "Prévisualiser",
+  "previewHint": "Aperçu avec des données fictives. Aucun e-mail envoyé. Les images externes sont bloquées dans cet aperçu.",
+  "closePreview": "Fermer l’aperçu"
 } as const;

@@ -12,9 +12,9 @@
   import { uiLanguage } from '../../../../api/locales';
   import {
     parts, appearanceFields, copy, errorCopy, variableDescription, templateName, localeName,
-    contentDraft, appearanceDraft, insertAt, variableToken, draftViolations, sameDraft, linkMarkup, linkAtSelection, changeLinkPresentation,
+    contentDraft, appearanceDraft, insertAt, variableToken, draftViolations, sameDraft, previewDocument, linkMarkup, linkAtSelection, changeLinkPresentation,
     type Catalogue, type Detail, type AppearanceDetail, type Content, type Appearance,
-    type Part, type Variable, type CopyKey
+    type Part, type Variable, type CopyKey, type Preview
   } from '../../presentation';
 
   const brandName = getProjectBrand();
@@ -41,6 +41,10 @@
   let busy = $state(false);
   let error = $state('');
   let notice = $state('');
+  let preview = $state<Preview | null>(null);
+  let previewKey = $state('');
+  const currentPreviewKey = $derived(JSON.stringify([mode, selected, locale, mode === 'templates' ? draft : appearanceValue]));
+  const displayedPreview = $derived(previewKey === currentPreviewKey ? preview : null);
   const summary = $derived(catalogue?.data.find(item => item.id === selected));
   const locales = $derived(mode === 'templates' ? summary?.locales ?? [] : catalogue?.appearanceLocales ?? []);
   const mayEdit = $derived(Boolean(detail?.editable && catalogue?.permissions['templates:edit']));
@@ -72,6 +76,8 @@
   async function loadDetail(): Promise<void> {
     detail = null;
     appearance = null;
+    preview = null;
+    previewKey = '';
     linkLabel = '';
     linkUrl = '';
     linkAsButton = false;
@@ -183,6 +189,18 @@
     const end = htmlInput?.selectionEnd ?? start;
     const content = source.slice(start, end) || copy(locale, 'formatText');
     void insert(tag === 'ul' || tag === 'ol' ? '<' + tag + '><li>' + content + '</li></' + tag + '>' : '<' + tag + '>' + content + '</' + tag + '>', 'html');
+  }
+  async function showPreview(): Promise<void> {
+    if (mode === 'templates' ? !mayEdit || problems.length > 0 : !mayAppearance) return;
+    await perform(async () => {
+      preview = null;
+      const key = currentPreviewKey;
+      const response = await boApi<{data: Preview}>(path() + '/preview', {
+        method: 'POST', body: JSON.stringify(mode === 'templates' ? draft : appearanceValue)
+      });
+      preview = response.data;
+      previewKey = key;
+    });
   }
   async function save(): Promise<void> {
     if (!dirty || (mode === 'templates' ? !mayEdit || resetForbidden || problems.length > 0 : !mayAppearance)) return;
@@ -304,6 +322,7 @@
         {/each}
         <div class="actions">
           {#if mayReset && detail.customization !== null}<Button variant="secondary" onclick={reset} disabled={busy}>{t('reset')}</Button>{/if}
+          {#if mayEdit}<Button variant="secondary" onclick={showPreview} disabled={busy || problems.length > 0}>{t('preview')}</Button>{/if}
           {#if mayEdit}<Button variant="success" onclick={save} disabled={busy || !dirty || resetForbidden || problems.length > 0}>{t('save')}</Button>{/if}
         </div>
       {:else if mode === 'appearance' && appearance}
@@ -327,9 +346,22 @@
         {#if mayAppearance}
           <div class="actions">
             {#if appearance.customization !== null}<Button variant="secondary" onclick={reset} disabled={busy}>{t('reset')}</Button>{/if}
+            <Button variant="secondary" onclick={showPreview} disabled={busy}>{t('preview')}</Button>
             <Button variant="success" onclick={save} disabled={busy || !dirty}>{t('save')}</Button>
           </div>
         {/if}
+      {/if}
+      {#if displayedPreview}
+        <section class="preview-panel">
+          <h2>{t('preview')}</h2>
+          <p>{t('previewHint')}</p>
+          <strong>{t('subject')} : {displayedPreview.subject}</strong>
+          <div inert>
+            <iframe title={t('preview')} sandbox="" referrerpolicy="no-referrer" srcdoc={previewDocument(displayedPreview.html)}></iframe>
+          </div>
+          <details><summary>{t('text')}</summary><pre>{displayedPreview.text}</pre></details>
+          <Button variant="secondary" onclick={() => { preview = null; }}>{t('closePreview')}</Button>
+        </section>
       {/if}
     </section>
   {/if}
@@ -357,5 +389,7 @@
   .variable { border-top: 1px solid var(--bo-border); padding-top: 12px; }
   .variable code { overflow-wrap: anywhere; }
   .actions { justify-content: flex-end; }
+  .preview-panel { display: grid; gap: 12px; border-top: 1px solid var(--bo-border); padding-top: 16px; }
+  .preview-panel iframe { width: 100%; height: 440px; border: 1px solid var(--bo-border); background: white; pointer-events: none; }
   @media (max-width: 800px) { .editor-grid, .selectors, .appearance-fields { grid-template-columns: 1fr; } .panel { padding: 16px; } }
 </style>

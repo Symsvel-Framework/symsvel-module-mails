@@ -78,3 +78,9 @@ Tests navigateur Chromium sur la projection, les rejets, la conversion, la séle
 ### Correctif QA du lot 6C
 
 Le sous-arbre éditable est exclusivement géré par une action Svelte, sans enfant déclaratif. La reconstruction et la restauration passent par le helper de projection ; aucun accès direct à replaceChildren dans le composant. Les ancres inertes ne portent pas de href : aucun gestionnaire de clic supplémentaire n'est nécessaire, et la sélection clavier reste native. Les URL sont contrôlées caractère par caractère (ASCII 0 à 32, DEL et antislash refusés), sans désactiver les règles ESLint. Tests navigateur ajoutés pour le remplacement, le rejet des caractères et l'acceptation d'une URL encodée.
+
+## Aperçu serveur (lot 7A)
+
+POST sur /apibo/mails/templates/{id}/{locale}/preview ou /apibo/mails/appearance/{locale}/preview avec le même JSON que PUT. Les ACL list et édition correspondante sont exigées. Aucune sauvegarde, aucun transport, aucun utilisateur ou jeton réel. Les variables de l'opt-in reçoivent des données fictives (URL example.invalid) ; les modèles non opt-in restent sans aperçu. Le rendu strict reprend le validateur, la composition native et l'apparence effective ; une erreur est renvoyée sans repli silencieux. L'apparence vide simule le reset et le fallback EN. L'exemple d'apparence utilise le domaine de traduction Symfony mails FR/EN.
+
+Le BO affiche objet, HTML et texte avec brouillon courant ; un changement invalide l'aperçu. Le HTML est dans une iframe sandbox sans permissions, conteneur inerte, CSP bloquant scripts et ressources externes, y compris les logos (le rendu réel les conserve). Aucun lien n'est cliquable. Les tests contrôlent le refus ACL, les données fictives, l'absence d'écriture, le rendu des boutons et la CSP. Qualification navigateur complète et envoi de test restent distincts.

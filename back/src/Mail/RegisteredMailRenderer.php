@@ -71,11 +71,7 @@ final readonly class RegisteredMailRenderer
                 }
             }
         }
-        $mail = new RenderedMail(
-            trim($override?->subject ?? $this->twig->render($paths['subject'], $variables)),
-            $override?->html ?? $this->twig->render($paths['html'], $variables),
-            $override?->text ?? $this->twig->render($paths['text'], $variables),
-        );
+        $mail = $this->compose($paths, $variables, $override);
         if ($appearance !== null && $this->appearanceRenderer !== null) {
             try {
                 return $this->appearanceRenderer->apply($mail, $appearance, $effectiveLocale);
@@ -88,6 +84,42 @@ final readonly class RegisteredMailRenderer
                 ]);
             }
         }
+
+        return $mail;
+    }
+
+    /**
+     * Strict draft preview. No persistence writes and no real runtime values.
+     * Legacy providers must opt in before a reliable preview is available.
+     */
+    public function preview(string $id, string $locale, MailCustomization $draft): RenderedMail
+    {
+        $template = $this->registry->get($id);
+        $paths = $template->locales[$locale] ?? throw new MailCustomizationViolation('unknown_locale');
+        if (!$template->isCustomizable()) {
+            throw new MailCustomizationViolation('template_not_editable');
+        }
+        $restricted = $this->customizationRenderer ?? new MailCustomizationRenderer();
+        $appearanceRenderer = $this->appearanceRenderer ?? new MailAppearanceRenderer($restricted);
+        $appearance = $this->appearances?->find($locale)
+            ?? ($locale !== 'en' ? $this->appearances?->find('en') : null);
+        if ($appearance !== null) {
+            $appearanceRenderer->validate($appearance);
+        }
+        $variables = $restricted->sampleVariables($template, $locale);
+        $override = $restricted->render($template, $draft, $variables, $appearance?->accentColor);
+        $mail = $this->compose($paths, $variables, $override);
+
+        return $appearance === null ? $mail : $appearanceRenderer->apply($mail, $appearance, $locale);
+    }
+
+    private function compose(array $paths, array $variables, ?MailCustomization $override): RenderedMail
+    {
+        $mail = new RenderedMail(
+            trim($override?->subject ?? $this->twig->render($paths['subject'], $variables)),
+            $override?->html ?? $this->twig->render($paths['html'], $variables),
+            $override?->text ?? $this->twig->render($paths['text'], $variables),
+        );
 
         return $mail;
     }

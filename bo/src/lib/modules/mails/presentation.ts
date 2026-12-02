@@ -88,3 +88,9 @@ export function draftViolations(draft: Content, variables: Variable[]): Violatio
 export function sameDraft(a: Content | Appearance, b: Content | Appearance): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
+
+export type Preview = {subject: string; html: string; text: string};
+/** The sandboxed iframe has no script, external resource or active navigation. */
+export function previewDocument(html: string): string {
+  return '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src \'none\'; base-uri \'none\'; form-action \'none\'">' + html;
+}

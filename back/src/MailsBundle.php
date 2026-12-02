@@ -29,6 +29,7 @@ final class MailsBundle extends AbstractBundle
 {
     public function prependExtension(ContainerConfigurator $container, ContainerBuilder $builder): void
     {
+        $container->extension('framework', ['translator' => ['paths' => [dirname(__DIR__).'/translations']]]);
         $container->extension('doctrine', [
             'orm' => [
                 'mappings' => [

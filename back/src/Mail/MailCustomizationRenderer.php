@@ -31,13 +31,22 @@ final class MailCustomizationRenderer
             : $this->substitute($source, $part, [], [], $seen);
     }
 
-    public function validate(MailTemplate $template, MailCustomization $customization): void
+    /** Synthetic values only; no account, token or business service is invoked. */
+    public function sampleVariables(MailTemplate $template, string $locale = 'en'): array
     {
         $samples = [];
         foreach ($template->customizationVariables ?? [] as $variable) {
-            $samples[$variable->name] = $variable->kind === 'url' ? 'https://example.test/mail-preview' : 'Example';
+            $samples[$variable->name] = $variable->kind === 'url'
+                ? 'https://example.invalid/mail-preview'
+                : (str_starts_with($locale, 'fr') ? 'Exemple' : 'Example');
         }
-        $this->render($template, $customization, $samples);
+
+        return $samples;
+    }
+
+    public function validate(MailTemplate $template, MailCustomization $customization): void
+    {
+        $this->render($template, $customization, $this->sampleVariables($template));
     }
 
     /** @param array<string, scalar|null> $variables */

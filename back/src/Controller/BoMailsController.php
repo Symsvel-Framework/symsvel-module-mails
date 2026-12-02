@@ -21,6 +21,9 @@ use SymSvel\Module\Mails\Mail\MailTemplate;
 use SymSvel\Module\Mails\Mail\MailTemplateRegistry;
 use SymSvel\Module\Mails\Permission\MailsPermissionProvider;
 use Twig\Environment;
+use SymSvel\Module\Mails\Mail\RegisteredMailRenderer;
+use SymSvel\Module\Mails\Mail\RenderedMail;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[Route('/apibo/mails', name: 'symsvel_mails_bo_', format: 'json')]
 final readonly class BoMailsController
@@ -38,6 +41,8 @@ final readonly class BoMailsController
         private MailAppearanceManager $appearanceManager,
         private MailAppearanceRenderer $appearanceRenderer,
         private Environment $twig,
+        private RegisteredMailRenderer $registeredRenderer,
+        private TranslatorInterface $translator,
     ) {}
 
     #[Route('/templates', name: 'list', methods: ['GET'])]
@@ -217,6 +222,75 @@ final readonly class BoMailsController
         $this->appearanceManager->reset($locale);
 
         return self::reply(['status' => 'reset']);
+    }
+
+    #[Route('/templates/{id}/{locale}/preview', name: 'preview', requirements: ['id' => '[a-z][a-z0-9_.-]+', 'locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['POST'])]
+    public function preview(Request $request, string $id, string $locale): JsonResponse
+    {
+        if ($denied = $this->authorize($request, 'list')) {
+            return $denied;
+        }
+        if ($denied = $this->authorize($request, 'templates:edit')) {
+            return $denied;
+        }
+        $template = $this->template($id, $locale);
+        if ($template === null) {
+            return self::failure(404, 'not_found');
+        }
+        if (!$template->isCustomizable()) {
+            return self::failure(409, 'template_not_editable');
+        }
+        $payload = self::payload($request, self::TEMPLATE_FIELDS);
+        if ($payload instanceof JsonResponse) {
+            return $payload;
+        }
+        try {
+            $mail = $this->registeredRenderer->preview($id, $locale, new MailCustomization(...$payload));
+        } catch (MailCustomizationViolation $e) {
+            return self::reply(['error' => self::violationData($e)], 422);
+        }
+
+        return self::reply(['data' => get_object_vars($mail)]);
+    }
+
+    #[Route('/appearance/{locale}/preview', name: 'appearance_preview', requirements: ['locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['POST'])]
+    public function previewAppearance(Request $request, string $locale): JsonResponse
+    {
+        if ($denied = $this->authorize($request, 'list')) {
+            return $denied;
+        }
+        if ($denied = $this->authorize($request, 'appearance:edit')) {
+            return $denied;
+        }
+        if (!in_array($locale, $this->appearanceLocales(), true)) {
+            return self::failure(404, 'not_found');
+        }
+        $payload = self::payload($request, self::APPEARANCE_FIELDS);
+        if ($payload instanceof JsonResponse) {
+            return $payload;
+        }
+        try {
+            $appearance = new MailAppearance(...$payload);
+            // Empty appearance means reset; mirror the effective EN fallback.
+            if ($appearance->isEmpty() && $locale !== 'en') {
+                $appearance = $this->appearances->find('en') ?? $appearance;
+            }
+            $sampleLocale = str_starts_with($locale, 'fr') ? 'fr' : 'en';
+            $subject = $this->translator->trans('preview.subject', [], 'mails', $sampleLocale);
+            $text = $this->translator->trans('preview.body', [], 'mails', $sampleLocale);
+            $label = $this->translator->trans('preview.link', [], 'mails', $sampleLocale);
+            $url = 'https://example.invalid/mail-preview';
+            $html = $this->customizationRenderer->renderStaticPart(
+                '<p>'.htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</p><p><a href="'.$url.'" data-mail-button="true">'.htmlspecialchars($label, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</a></p>',
+                'html',
+                $appearance->accentColor,
+            );
+            $mail = $this->appearanceRenderer->apply(new RenderedMail($subject, $html, $text."\n".$url), $appearance, $locale);
+        } catch (MailCustomizationViolation $e) {
+            return self::reply(['error' => self::violationData($e)], 422);
+        }
+
+        return self::reply(['data' => get_object_vars($mail)]);
     }
 
     private function authorize(Request $request, string $action): ?JsonResponse

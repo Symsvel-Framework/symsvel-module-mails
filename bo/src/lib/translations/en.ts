@@ -99,5 +99,8 @@ export default {
   "sourceMode": "Edit HTML source",
   "visualUnavailable": "This content cannot be represented in the visual editor. Use source mode; no content has been changed.",
   "visualRejected": "Unsupported formatting: the last valid content was preserved.",
-  "visualSelection": "Select simple text within one block, or use source mode."
+  "visualSelection": "Select simple text within one block, or use source mode.",
+  "preview": "Preview",
+  "previewHint": "Preview with fictional data. No email sent. External images are blocked in this preview.",
+  "closePreview": "Close preview"
 } as const;
