@@ -69,6 +69,20 @@ final class MailsBundle extends AbstractBundle
         $builder->register(\SymSvel\Module\Mails\Mail\AppMailWriteGuard::class)->setAutowired(true)
             ->setArgument('$accounts', new TaggedIteratorArgument('symsvel.mails.app_account_lock'))
             ->setArgument('$connection', new Reference('doctrine.dbal.default_connection'));
+        // Auth and GDPR depend on Mails; optional adapters avoid a reverse Composer dependency.
+        // Do not admit native App customization without its account erasure contract.
+        if (interface_exists(\SymSvel\Module\Gdpr\Retention\AccountErasureContributor::class)) {
+            $builder->register(\SymSvel\Module\Mails\Integration\GdprMailErasureContributor::class)
+                ->setAutowired(true)->addTag('symsvel.gdpr.account_erasure_contributor');
+            if (class_exists(\SymSvel\Module\Auth\Identity\AuthenticatedTokenResolver::class)
+                && interface_exists(\SymSvel\Module\Auth\Identity\TransactionalPrincipalStatus::class)
+                && interface_exists(\SymSvel\Module\Auth\Identity\ContextOwnedIdentity::class)) {
+                $builder->register(\SymSvel\Module\Mails\Integration\AuthAppMailIdentity::class)
+                    ->setAutowired(true)
+                    ->setArgument('$providers', new TaggedIteratorArgument('symsvel.auth.identity_provider'))
+                    ->addTag('symsvel.mails.app_account_lock');
+            }
+        }
         $builder->register(DoctrineMailAppearanceRepository::class)->setAutowired(true);
         $builder->setAlias(MailAppearanceRepositoryInterface::class, DoctrineMailAppearanceRepository::class);
         $builder->register(MailAppearanceRenderer::class)->setAutowired(true);

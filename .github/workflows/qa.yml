@@ -43,6 +43,30 @@ jobs:
         run: find back/src back/tests Migration -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l
       - run: composer qa
 
+      - name: Checkout Auth native contracts
+        uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-auth
+          ref: dev
+          path: .native-contracts/auth
+          persist-credentials: false
+      - name: Checkout Users native identity
+        uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-users
+          ref: dev
+          path: .native-contracts/users
+          persist-credentials: false
+      - name: Checkout GDPR native contracts
+        uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-gdpr
+          ref: dev
+          path: .native-contracts/gdpr
+          persist-credentials: false
+      - name: Qualify native App identity and GDPR adapters
+        run: vendor/bin/phpunit -c back/phpunit.xml.dist --bootstrap back/tests/native-bootstrap.php back/tests/Native
+
   bo-integration:
     runs-on: ubuntu-24.04
     steps:

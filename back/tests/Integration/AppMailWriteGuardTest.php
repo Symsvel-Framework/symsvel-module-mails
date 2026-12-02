@@ -117,6 +117,37 @@ final class AppMailWriteGuardTest extends TestCase
         self::assertFalse($db->isTransactionActive());
     }
 
+    public function testBearerSelectsOwnerAndIsRecheckedBeforeCallback(): void
+    {
+        [$db, $settings, $account, $store] = $this->fixture();
+        $settings->set(AppMailCustomizationPolicy::CUSTOMIZATION_KEY, '1');
+        $settings->flush();
+        $identity = new class implements \SymSvel\Module\Mails\Mail\AppMailBearerIdentity {
+            public bool $revokedDuringLock = false;
+            private bool $locked = false;
+            public function resolve(string $rawBearer): ?int
+            {
+                return $rawBearer === 'valid' && !($this->locked && $this->revokedDuringLock) ? 7 : null;
+            }
+            public function lockActive(int $ownerId): bool
+            {
+                $this->locked = true;
+                return $ownerId === 7;
+            }
+        };
+        $guard = new AppMailWriteGuard($db, $settings, [$identity]);
+        $operation = fn (int $id) => $store->replaceSender($id, null, new AppMailSenderDraft('owner@example.test'));
+        $this->denied(fn () => $guard->writeForBearer('invalid', $operation), 'app_account_unavailable');
+        $this->denied(fn () => (new AppMailWriteGuard($db, $settings, [$account]))->writeForBearer('valid', $operation), 'app_account_unavailable');
+        $identity->revokedDuringLock = true;
+        $this->denied(fn () => $guard->writeForBearer('valid', $operation), 'app_account_unavailable');
+        self::assertNull($store->sender(7)['value']);
+        $identity->revokedDuringLock = false;
+        $guard->writeForBearer('valid', $operation);
+        self::assertSame('owner@example.test', $store->sender(7)['value']->email);
+        self::assertNull($store->sender(8)['value']);
+    }
+
     private function denied(callable $operation, string $reason): void
     {
         try {

@@ -29,6 +29,32 @@ final readonly class AppMailWriteGuard
     }
 
     /**
+     * Self-service entry point. Resolve the owner from the native App Bearer,
+     * then recheck the same identity inside the protected transaction.
+     * The callback receives the resolved owner, never an externally chosen ID.
+     *
+     * @template T
+     * @param callable(int, AppMailCustomizationPolicy): T $operation
+     * @return T
+     */
+    public function writeForBearer(#[\SensitiveParameter] string $rawBearer, callable $operation, bool $requiresCustomTransport = false): mixed
+    {
+        if (!$this->account instanceof AppMailBearerIdentity) {
+            throw new AppMailAccessDenied('app_account_unavailable');
+        }
+        $ownerId = $this->account->resolve($rawBearer);
+        if ($ownerId === null || $ownerId < 1) {
+            throw new AppMailAccessDenied('app_account_unavailable');
+        }
+        return $this->write($ownerId, function (AppMailCustomizationPolicy $policy) use ($rawBearer, $ownerId, $operation): mixed {
+            if ($this->account->resolve($rawBearer) !== $ownerId) {
+                throw new AppMailAccessDenied('app_account_unavailable');
+            }
+            return $operation($ownerId, $policy);
+        }, $requiresCustomTransport);
+    }
+
+    /**
      * Account first, Settings second: matches the native GDPR owner transaction.
      * The callback performs database-only work on the same connection. It must
      * propagate any persistence exception, never send a mail or perform I/O.
