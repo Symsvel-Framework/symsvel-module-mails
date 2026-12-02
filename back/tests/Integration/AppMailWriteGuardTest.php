@@ -43,6 +43,8 @@ final class AppMailWriteGuardTest extends TestCase
         require_once dirname(__DIR__, 3).'/Migration/Version20261202104500.php';
         $schema = new Schema();
         (new \DoctrineMigrations\Version20261202104500($db, new NullLogger()))->up($schema);
+        require_once dirname(__DIR__, 3).'/Migration/Version20261202113000.php';
+        (new \DoctrineMigrations\Version20261202113000($db, new NullLogger()))->up($schema);
         foreach ($schema->toSql($db->getDatabasePlatform()) as $sql) {
             $db->executeStatement($sql);
         }

@@ -20,6 +20,15 @@ class AppMailSenderRecord
     #[ORM\Column(length: 190, nullable: true)]
     private ?string $name = null;
 
+    #[ORM\Column(name: 'verified_at', length: 26, nullable: true)]
+    private ?string $verifiedAt = null;
+
+    #[ORM\Column(name: 'verification_token_hash', length: 64, nullable: true)]
+    private ?string $verificationTokenHash = null;
+
+    #[ORM\Column(name: 'verification_expires_at', length: 26, nullable: true)]
+    private ?string $verificationExpiresAt = null;
+
     #[ORM\Column(length: 32)]
     private string $revision;
 

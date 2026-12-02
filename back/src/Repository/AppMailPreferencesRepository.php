@@ -71,8 +71,19 @@ final readonly class AppMailPreferencesRepository
 
     public function replaceSender(int $ownerId, ?string $revision, AppMailSenderDraft $value): void
     {
-        $this->replace(self::SENDERS, ['owner_id' => AppMailOwner::id($ownerId)], $revision,
-            $value->isEmpty() ? null : get_object_vars($value));
+        $key = ['owner_id' => AppMailOwner::id($ownerId)];
+        // All sender changes pass through the owner-locked transaction.
+        $row = $this->row(self::SENDERS, $key);
+        $verifiedAt = $row !== false && $value->email !== null && $row['email'] === $value->email
+            ? $row['verified_at'] : null;
+        $this->replace(self::SENDERS, $key, $revision, $value->isEmpty() ? null : [
+            ...get_object_vars($value),
+            'verified_at' => $verifiedAt,
+            // Any draft write invalidates an outstanding challenge; changing
+            // only the name preserves an existing proof of the same address.
+            'verification_token_hash' => null,
+            'verification_expires_at' => null,
+        ]);
     }
 
     /** GDPR adapter must call this inside its existing locked account lifecycle transaction. */

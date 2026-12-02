@@ -41,6 +41,8 @@ final class AppMailPreferencesPersistenceTest extends TestCase
             $migration = new \DoctrineMigrations\Version20261202104500($a, new NullLogger());
             $schema = new Schema();
             $migration->up($schema);
+            require_once dirname(__DIR__, 3).'/Migration/Version20261202113000.php';
+            (new \DoctrineMigrations\Version20261202113000($a, new NullLogger()))->up($schema);
             $mapped = (new SchemaTool($emA))->getSchemaFromMetadata(array_map(
                 fn (string $class) => $emA->getClassMetadata($class),
                 [AppMailCustomizationRecord::class, AppMailAppearanceRecord::class, AppMailSenderRecord::class],
