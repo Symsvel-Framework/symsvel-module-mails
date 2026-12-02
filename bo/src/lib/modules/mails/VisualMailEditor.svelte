@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { copy } from './presentation';
-  import { sourceToEditor, editorToSource, rangeInside, insertFragment, formatSelection, convertSelectedLink } from './visual-editor';
+  import { sourceToEditor, replaceEditorContent, editorToSource, rangeInside, insertFragment, formatSelection, convertSelectedLink } from './visual-editor';
 
   let { source, language, disabled = false, onChange, onFocus }: {
     source: string;
@@ -17,15 +17,16 @@
   let lastSource: string | null = null;
   let remembered: Range | null = null;
 
-  $effect(() => {
-    if (!root || source === lastSource) return;
-    const safe = sourceToEditor(root.ownerDocument, source);
-    compatible = safe !== null;
-    root.replaceChildren(...(safe ? [safe] : []));
-    lastSource = source;
-    remembered = null;
-    rejected = false;
-  });
+  // Svelte owns the host element and the action owns its editable children.
+  function mountEditor(node: HTMLDivElement): void {
+    $effect(() => {
+      if (source === lastSource) return;
+      compatible = replaceEditorContent(node, source);
+      lastSource = source;
+      remembered = null;
+      rejected = false;
+    });
+  }
 
   function remember(): void {
     if (!root) return;
@@ -64,8 +65,7 @@
     if (!root || disabled || !compatible) return;
     const result = editorToSource(root);
     if (result === null) {
-      const safe = sourceToEditor(root.ownerDocument, lastSource ?? '');
-      root.replaceChildren(...(safe ? [safe] : []));
+      replaceEditorContent(root, lastSource ?? '');
       remembered = null;
       rejected = true;
       return;
@@ -137,6 +137,7 @@
   id="mail-html"
   class="editable"
   bind:this={root}
+  use:mountEditor
   role="textbox"
   aria-label={copy(language, 'html')}
   aria-multiline="true"
@@ -149,7 +150,6 @@
   onpaste={paste}
   onbeforeinput={beforeInput}
   ondrop={event => event.preventDefault()}
-  onclick={event => { if (event.target instanceof Element && event.target.closest('a')) event.preventDefault(); }}
 ></div>
 
 <style>

@@ -74,3 +74,7 @@ The HTML body defaults to a native contenteditable visual mode, with an explicit
 Projection parses an inert HTML template then reconstructs only allowed nodes; active DOM links have no href, only a data attribute. Serialization restores href and preserves the button marker, rejecting other attributes. Paste is plain text, drag-and-drop is blocked and uncontrolled native formatting commands are rejected. Unrepresentable content (including conditional Twig, full documents or arbitrary styles) remains intact and requires source mode. Unauthorized DOM mutations restore the last accepted content. The server remains authoritative for URLs, variables, HTML and ACLs.
 
 Chromium browser tests cover projection, rejection, conversion, selection, typing and unsupported source using the assembled real BO. Keyboard interaction, undo history, paste, IME and mail clients remain to be qualified in crash tests. No server preview or test send is included in this increment.
+
+### Increment 6C QA fix
+
+A Svelte action exclusively owns the editable subtree, without declarative children. Reconstruction and recovery use the projection helper; the component no longer directly calls replaceChildren. Inert anchors have no href, so no additional click handler is required and keyboard selection remains native. URLs are checked character by character (ASCII 0 to 32, DEL and backslash rejected), without disabling ESLint rules. Browser tests cover replacement, rejected characters and acceptance of an encoded URL.

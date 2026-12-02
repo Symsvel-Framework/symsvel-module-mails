@@ -6,7 +6,10 @@ const token = /^\{\{\s*[a-zA-Z_][a-zA-Z0-9_]*\s*\}\}$/;
 
 function validHref(value: string): boolean {
   if (token.test(value)) return true;
-  if (!/^https?:\/\//i.test(value) || /[\u0000-\u0020\u007f\\]/.test(value)) return false;
+  if (!/^https?:\/\//i.test(value) || Array.from(value).some(character => {
+    const code = character.charCodeAt(0);
+    return code <= 32 || code === 127 || character === '\\';
+  })) return false;
   try {
     const url = new URL(value);
     return Boolean(url.hostname) && !url.username && !url.password;
@@ -53,6 +56,13 @@ export function sourceToEditor(doc: Document, source: string): DocumentFragment 
   const template = doc.createElement('template');
   template.innerHTML = source;
   return copyChildren(doc, template.content, true);
+}
+
+/** The Svelte action owns this empty editor subtree; no declarative children are mounted here. */
+export function replaceEditorContent(root: HTMLElement, source: string): boolean {
+  const safe = sourceToEditor(root.ownerDocument, source);
+  root.replaceChildren(...(safe ? [safe] : []));
+  return safe !== null;
 }
 
 export function editorToSource(root: HTMLElement): string | null {

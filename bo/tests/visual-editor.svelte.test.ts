@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import VisualMailEditor from './VisualMailEditor.svelte';
-import { sourceToEditor, editorToSource, formatSelection, convertSelectedLink, insertFragment } from './visual-editor';
+import { sourceToEditor, replaceEditorContent, editorToSource, formatSelection, convertSelectedLink, insertFragment } from './visual-editor';
 
 describe('Restricted visual mail editor', () => {
   it('reconstructs links without navigating or loading external resources', () => {
@@ -25,6 +25,20 @@ describe('Restricted visual mail editor', () => {
       '{% if value %}<p>Text</p>{% endif %}',
       '<html><body>Text</body></html>'
     ]) expect(sourceToEditor(document, source)).toBeNull();
+  });
+  it('rejects whitespace, ASCII controls and backslashes in link destinations', () => {
+    for (const character of [' ', '\t', '\n', '\r', String.fromCharCode(31), String.fromCharCode(127), '\\']) {
+      expect(sourceToEditor(document, '<a href="https://example.test/a' + character + 'b">Link</a>')).toBeNull();
+    }
+    expect(sourceToEditor(document, '<a href="https://example.test/a%20b">Link</a>')).not.toBeNull();
+  });
+  it('replaces only the owned editable children and clears unsupported content', () => {
+    const root = document.createElement('div');
+    expect(replaceEditorContent(root, '<p>One</p>')).toBe(true);
+    expect(replaceEditorContent(root, '<p>Two</p>')).toBe(true);
+    expect(editorToSource(root)).toBe('<p>Two</p>');
+    expect(replaceEditorContent(root, '<img src="https://example.test/image">')).toBe(false);
+    expect(root.childNodes.length).toBe(0);
   });
   it('wraps a selected word and converts the link without changing its destination', () => {
     const root = document.createElement('div');
