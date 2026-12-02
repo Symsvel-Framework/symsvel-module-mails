@@ -130,6 +130,8 @@ final class MailsBundle extends AbstractBundle
             }
         }
         if (class_exists(\SymSvel\Module\Auth\Identity\ContextPasswordResetIdentity::class)) {
+            $builder->register(\SymSvel\Module\Mails\Integration\AuthBoMailTestRecipient::class)
+                ->setAutowired(true)->addTag('symsvel.mails.test_recipient_provider');
             $builder->register(\SymSvel\Module\Mails\Integration\AuthAppVerifiedMailbox::class)->setAutowired(true);
             $builder->setAlias(\SymSvel\Module\Mails\Mail\AppVerifiedMailbox::class, \SymSvel\Module\Mails\Integration\AuthAppVerifiedMailbox::class);
         }

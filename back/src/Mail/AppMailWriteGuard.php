@@ -17,6 +17,7 @@ final readonly class AppMailWriteGuard
         private Connection $connection,
         private SettingManager $settings,
         iterable $accounts,
+        private AppMailTemplateCatalog $catalog,
     ) {
         $account = null;
         foreach ($accounts as $candidate) {
@@ -82,6 +83,10 @@ final readonly class AppMailWriteGuard
             }
             if ($requiresCustomTransport && !$policy->customTransportEnabled) {
                 throw new AppMailAccessDenied('app_custom_transport_disabled');
+            }
+
+            if ($this->catalog->forOwner($ownerId) === []) {
+                throw new AppMailAccessDenied('app_mail_owner_ineligible');
             }
 
             return $operation($policy);

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SymSvel\Module\Mails\Mail;
 
-/** Implemented by the BO identity owner, never by Mails or the browser. */
+/** Delegates to the BO identity owner; no independent mailbox lookup or browser input. */
 interface MailTestRecipientProviderInterface
 {
     /** Return the verified address of this active administrator, or null. */

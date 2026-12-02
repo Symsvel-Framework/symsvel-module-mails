@@ -48,7 +48,8 @@ export default {
     "smtp_destination_denied": "SMTP destination is not authorized.",
     "smtp_delivery_failed": "The SMTP server did not accept the secure send. Check the configuration.",
     "smtp_configuration_required": "Save an SMTP configuration first.",
-    "smtp_test_required": "Test the transport with your current sender before activating it."
+    "smtp_test_required": "Test the transport with your current sender before activating it.",
+    "app_mail_owner_ineligible": "No email template is authorized for your account."
   },
   "sender": "Sender",
   "senderIntro": "Customize the identity used for eligible transactional emails. A verified mailbox is not necessarily authorized by the delivery service.",

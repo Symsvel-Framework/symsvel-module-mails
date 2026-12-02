@@ -67,7 +67,14 @@ jobs:
           ref: dev
           path: .native-contracts/gdpr
           persist-credentials: false
-      - name: Qualify native App identity and GDPR adapters
+      - name: Checkout Admins native identity
+        uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-admins
+          ref: dev
+          path: .native-contracts/admins
+          persist-credentials: false
+      - name: Qualify native BO and App identity and GDPR adapters
         run: vendor/bin/phpunit -c back/phpunit.xml.dist --bootstrap back/tests/native-bootstrap.php back/tests/Native
 
   bo-integration:

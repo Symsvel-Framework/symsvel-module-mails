@@ -35,11 +35,12 @@ final class NativeAppMailBridgeTest extends TestCase
         $config = ORMSetup::createAttributeMetadataConfiguration([
             dirname(__DIR__, 2).'/src/Entity',
             dirname((new \ReflectionClass(User::class))->getFileName()),
+            dirname((new \ReflectionClass(\SymSvel\Module\Admins\Entity\Admin::class))->getFileName()),
         ], true);
         $config->enableNativeLazyObjects(true);
         $db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
         $em = new EntityManager($db, $config);
-        (new SchemaTool($em))->createSchema([$em->getClassMetadata(User::class)]);
+        (new SchemaTool($em))->createSchema([$em->getClassMetadata(User::class), $em->getClassMetadata(\SymSvel\Module\Admins\Entity\Admin::class)]);
         require_once dirname(__DIR__, 3).'/Migration/Version20261202104500.php';
         $schema = new Schema();
         (new \DoctrineMigrations\Version20261202104500($db, new NullLogger()))->up($schema);
@@ -94,6 +95,39 @@ final class NativeAppMailBridgeTest extends TestCase
         $db->update('symsvel_users', ['enabled' => 0], ['id' => 7]);
         // The native locking read must ignore the already loaded ORM identity.
         self::assertFalse($db->transactional(fn () => $bridge->lockActive(7)));
+    }
+
+    public function testNativeBoRecipientUsesOnlyCurrentVerifiedActiveAdministrator(): void
+    {
+        $db = $this->entityManager()->getConnection();
+        $db->insert('symsvel_users', [
+            'id' => 7, 'email' => 'app@example.test', 'password_hash' => 'unused',
+            'enabled' => 1, 'created_at' => '2026-01-01 00:00:00',
+            'email_verified_at' => '2026-01-01 00:00:00',
+        ]);
+        $db->insert('symsvel_admins', [
+            'id' => 7, 'email' => 'bo@example.test', 'password_hash' => 'unused', 'role_code' => 'ROLE_DEV',
+            'enabled' => 1, 'invitation_pending' => 0, 'created_at' => '2026-01-01 00:00:00',
+            'email_verified_at' => '2026-01-01 00:00:00',
+        ]);
+        $identities = new \SymSvel\Module\Auth\Identity\ContextPasswordResetIdentity([
+            new \SymSvel\Module\Admins\Auth\AdminPasswordResetIdentity($db),
+            new \SymSvel\Module\Users\Auth\UserPasswordResetIdentity($db),
+        ]);
+        $recipient = new \SymSvel\Module\Mails\Integration\AuthBoMailTestRecipient($identities);
+        self::assertSame('bo@example.test', $recipient->verifiedAddress(7));
+        self::assertNull($recipient->verifiedAddress(8));
+        self::assertNull($recipient->verifiedAddress(0));
+        foreach (['enabled' => 0, 'invitation_pending' => 1, 'email_verified_at' => null] as $column => $value) {
+            $db->update('symsvel_admins', [$column => $value], ['id' => 7]);
+            self::assertNull($recipient->verifiedAddress(7));
+            $db->update('symsvel_admins', [$column => match ($column) {
+                'enabled' => 1, 'invitation_pending' => 0, default => '2026-01-01 00:00:00',
+            }], ['id' => 7]);
+        }
+        $db->delete('symsvel_admins', ['id' => 7]);
+        self::assertNull($recipient->verifiedAddress(7));
+        self::assertSame('app@example.test', (new \SymSvel\Module\Mails\Integration\AuthAppVerifiedMailbox($identities))->verifiedAddress(7));
     }
 
     public function testNativeGdprRegistryCleansBothModesWithoutTouchingOtherAccounts(): void

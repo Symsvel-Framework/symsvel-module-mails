@@ -30,6 +30,19 @@ use SymSvel\Module\Settings\Service\SettingSecretCipher;
 
 final class AppMailWriteGuardTest extends TestCase
 {
+    /** Generic guard fixtures opt in explicitly; actual restricted catalogues are tested below. */
+    private function eligibleCatalog(): \SymSvel\Module\Mails\Mail\AppMailTemplateCatalog
+    {
+        $provider = new class implements \SymSvel\Module\Mails\Mail\MailTemplateProviderInterface {
+            public function templates(): iterable
+            {
+                yield new \SymSvel\Module\Mails\Mail\MailTemplate('fixture.message',
+                    ['en' => ['subject' => 's', 'html' => 'h', 'text' => 't']], [], [], 'all');
+            }
+        };
+        return new \SymSvel\Module\Mails\Mail\AppMailTemplateCatalog(new \SymSvel\Module\Mails\Mail\MailTemplateRegistry([$provider]));
+    }
+
     private function fixture(): array
     {
         $db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
@@ -78,7 +91,7 @@ final class AppMailWriteGuardTest extends TestCase
     public function testFreshSettingsAndAccountAreRequiredBeforeAnyMutation(): void
     {
         [$db, $settings, $account, $store] = $this->fixture();
-        $guard = new AppMailWriteGuard($db, $settings, [$account]);
+        $guard = new AppMailWriteGuard($db, $settings, [$account], $this->eligibleCatalog());
         $write = fn () => $store->replaceSender(7, null, new AppMailSenderDraft('owner@example.test'));
         $this->denied(fn () => $guard->write(7, $write), 'app_customization_disabled');
         $settings->set(AppMailCustomizationPolicy::TRANSPORT_KEY, '1');
@@ -89,7 +102,7 @@ final class AppMailWriteGuardTest extends TestCase
         $settings->flush();
         $this->denied(fn () => $guard->write(7, $write, true), 'app_custom_transport_disabled');
         $this->denied(fn () => $guard->write(8, $write), 'app_account_unavailable');
-        $this->denied(fn () => (new AppMailWriteGuard($db, $settings, []))->write(7, $write), 'app_account_unavailable');
+        $this->denied(fn () => (new AppMailWriteGuard($db, $settings, [], $this->eligibleCatalog()))->write(7, $write), 'app_account_unavailable');
         $account->active = false;
         $this->denied(fn () => $guard->write(7, $write), 'app_account_unavailable');
         self::assertNull($store->sender(7)['value']);
@@ -109,7 +122,7 @@ final class AppMailWriteGuardTest extends TestCase
         [$db, $settings, $account, $store] = $this->fixture();
         $settings->set(AppMailCustomizationPolicy::CUSTOMIZATION_KEY, '1');
         $settings->flush();
-        $guard = new AppMailWriteGuard($db, $settings, [$account]);
+        $guard = new AppMailWriteGuard($db, $settings, [$account], $this->eligibleCatalog());
         $guard->write(7, fn () => $store->replaceSender(7, null, new AppMailSenderDraft('owner@example.test')));
         try {
             $guard->write(7, function () use ($store): void {
@@ -143,10 +156,10 @@ final class AppMailWriteGuardTest extends TestCase
                 return $ownerId === 7;
             }
         };
-        $guard = new AppMailWriteGuard($db, $settings, [$identity]);
+        $guard = new AppMailWriteGuard($db, $settings, [$identity], $this->eligibleCatalog());
         $operation = fn (int $id) => $store->replaceSender($id, null, new AppMailSenderDraft('owner@example.test'));
         $this->denied(fn () => $guard->writeForBearer('invalid', $operation), 'app_account_unavailable');
-        $this->denied(fn () => (new AppMailWriteGuard($db, $settings, [$account]))->writeForBearer('valid', $operation), 'app_account_unavailable');
+        $this->denied(fn () => (new AppMailWriteGuard($db, $settings, [$account], $this->eligibleCatalog()))->writeForBearer('valid', $operation), 'app_account_unavailable');
         $identity->revokedDuringLock = true;
         $this->denied(fn () => $guard->writeForBearer('valid', $operation), 'app_account_unavailable');
         self::assertNull($store->sender(7)['value']);
@@ -172,7 +185,7 @@ final class AppMailWriteGuardTest extends TestCase
             public function resolve(string $rawBearer): ?int { return $rawBearer === 'valid' ? 7 : null; }
             public function lockActive(int $ownerId): bool { return $ownerId === 7; }
         };
-        $guard = new AppMailWriteGuard($db, $settings, [$identity]);
+        $guard = new AppMailWriteGuard($db, $settings, [$identity], $this->eligibleCatalog());
         $verification = new \SymSvel\Module\Mails\Repository\AppMailSenderVerification($db);
         $mailbox = new class implements \SymSvel\Module\Mails\Mail\AppVerifiedMailbox {
             public ?string $email = 'login@example.test';
@@ -246,7 +259,7 @@ final class AppMailWriteGuardTest extends TestCase
             $settings->set($key, $value);
         }
         $settings->flush();
-        $guard = new AppMailWriteGuard($db, $settings, [$account]);
+        $guard = new AppMailWriteGuard($db, $settings, [$account], $this->eligibleCatalog());
         $proof = new \SymSvel\Module\Mails\Repository\AppMailSenderVerification($db);
         $resolver = new \SymSvel\Module\Mails\Mail\AppMailPlatformSenderResolver(
             $settings, new \SymSvel\Module\Mails\Mail\MailTransportCatalog(),
@@ -292,7 +305,6 @@ final class AppMailWriteGuardTest extends TestCase
             public function resolve(string $rawBearer): ?int { return match ($rawBearer) { 'one', str_repeat('A', 43) => 7, 'two', str_repeat('B', 43) => 8, default => null }; }
             public function lockActive(int $ownerId): bool { return in_array($ownerId, [7, 8], true); }
         };
-        $guard = new AppMailWriteGuard($db, $settings, [$identity]);
         $provider = new class implements \SymSvel\Module\Mails\Mail\MailTemplateProviderInterface {
             public function templates(): iterable
             {
@@ -310,6 +322,7 @@ final class AppMailWriteGuardTest extends TestCase
         };
         $registry = new \SymSvel\Module\Mails\Mail\MailTemplateRegistry([$provider]);
         $catalog = new \SymSvel\Module\Mails\Mail\AppMailTemplateCatalog($registry, [$access]);
+        $guard = new AppMailWriteGuard($db, $settings, [$identity], $catalog);
         $restricted = new \SymSvel\Module\Mails\Mail\MailCustomizationRenderer();
         $appearance = new \SymSvel\Module\Mails\Mail\MailAppearanceRenderer($restricted);
         $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['subject' => 'Native', 'html' => '<p>Native</p>', 'text' => 'Native']));
@@ -499,7 +512,7 @@ final class AppMailWriteGuardTest extends TestCase
             public function resolve(string $rawBearer): ?int { return match ($rawBearer) { 'one' => 7, 'two' => 8, default => null }; }
             public function lockActive(int $ownerId): bool { return in_array($ownerId, [7, 8], true); }
         };
-        $guard = new AppMailWriteGuard($db, $settings, [$identity]);
+        $guard = new AppMailWriteGuard($db, $settings, [$identity], $this->eligibleCatalog());
         $service = new \SymSvel\Module\Mails\Mail\AppMailTransportPreferences($guard, $repository,
             new \SymSvel\Module\Mails\Mail\AppMailIndividualSenderResolver(
                 new AppMailPreferencesRepository($em),
@@ -563,7 +576,7 @@ final class AppMailWriteGuardTest extends TestCase
             public function resolve(string $rawBearer): ?int { return match ($rawBearer) { str_repeat('A', 43) => 7, str_repeat('B', 43) => 8, default => null }; }
             public function lockActive(int $ownerId): bool { return in_array($ownerId, [7, 8], true); }
         };
-        $guard = new AppMailWriteGuard($db, $settings, [$identity]);
+        $guard = new AppMailWriteGuard($db, $settings, [$identity], $this->eligibleCatalog());
         $mailbox = new class implements \SymSvel\Module\Mails\Mail\AppVerifiedMailbox {
             public function verifiedAddress(int $ownerId): ?string { return $ownerId === 7 ? 'owner@example.test' : 'other@example.test'; }
         };
@@ -713,6 +726,40 @@ final class AppMailWriteGuardTest extends TestCase
         self::assertSame(['configuration' => null, 'revision' => $data['revision'], 'unreadable' => true, 'qualified' => false, 'selected' => false, 'active' => false], $damaged);
         self::assertSame(200, $controller->reset($request('DELETE', $a, ['revision' => $damaged['revision']]))->getStatusCode());
         self::assertNull($repository->configuration(7)['value']);
+    }
+
+    public function testNoEligibleTemplateBlocksEveryGuardedOperationAndPreservesPreferences(): void
+    {
+        [$db, $settings, , $store] = $this->fixture();
+        foreach (AppMailCustomizationPolicy::KEYS as $key) $settings->set($key, '1');
+        $settings->flush();
+        $identity = new class implements \SymSvel\Module\Mails\Mail\AppMailBearerIdentity {
+            public function resolve(string $rawBearer): ?int { return match ($rawBearer) { 'trainer' => 7, 'student' => 8, default => null }; }
+            public function lockActive(int $ownerId): bool { return in_array($ownerId, [7, 8], true); }
+        };
+        $provider = new class implements \SymSvel\Module\Mails\Mail\MailTemplateProviderInterface {
+            public function templates(): iterable
+            {
+                yield new \SymSvel\Module\Mails\Mail\MailTemplate('courses.notice', ['en' => ['subject' => 's', 'html' => 'h', 'text' => 't']], [], [], 'restricted');
+            }
+        };
+        $access = new class implements \SymSvel\Module\Mails\Mail\AppMailTemplateAccessProvider {
+            public bool $allowed = true;
+            public function allows(int $ownerId, string $templateId): ?bool { return $ownerId === 7 && $this->allowed; }
+        };
+        $catalog = new \SymSvel\Module\Mails\Mail\AppMailTemplateCatalog(new \SymSvel\Module\Mails\Mail\MailTemplateRegistry([$provider]), [$access]);
+        $guard = new AppMailWriteGuard($db, $settings, [$identity], $catalog);
+        $operation = fn (int $id) => $store->replaceSender($id, null, new AppMailSenderDraft('trainer@example.test'));
+        $this->denied(fn () => $guard->writeForBearer('student', $operation), 'app_mail_owner_ineligible');
+        $this->denied(fn () => $guard->writeForBearer('student', $operation, true), 'app_mail_owner_ineligible');
+        $this->denied(fn () => $guard->write(8, fn () => self::fail('Ineligible business owner admitted.')), 'app_mail_owner_ineligible');
+        self::assertNull($store->sender(8)['value']);
+        $guard->writeForBearer('trainer', $operation);
+        $access->allowed = false;
+        $this->denied(fn () => $guard->writeForBearer('trainer', fn () => self::fail('Revoked permission admitted.')), 'app_mail_owner_ineligible');
+        self::assertSame('trainer@example.test', $store->sender(7)['value']->email);
+        $access->allowed = true;
+        self::assertSame('trainer@example.test', $guard->writeForBearer('trainer', fn (int $id) => $store->sender($id)['value']->email));
     }
 
     private function denied(callable $operation, string $reason): void
