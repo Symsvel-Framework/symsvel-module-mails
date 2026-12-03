@@ -49,6 +49,6 @@ Les contraintes Composer de publication sont stables (`^1.0`), sans modifier le 
 
 ### Dépendance temporaire du chantier App / Temporary App work dependency
 
-Sur feat/native-mail-customization, Settings est requis sur dev-dev pour son contrat de valeurs par défaut et les futures lectures persistées. Avant publication stable, remplacer cette contrainte par la version minimale stable qualifiée.
+Sur `dev`, Settings reste requis en `dev-dev` pour son contrat de valeurs par défaut et ses lectures persistées. Avant publication stable, remplacer cette contrainte par la version minimale stable qualifiée.
 
-On feat/native-mail-customization, Settings is required on dev-dev for its default-value contract and upcoming persisted reads. Before a stable release, replace this constraint with the qualified minimum stable version.
+On `dev`, Settings remains required as `dev-dev` for its default-value contract and persisted reads. Before a stable release, replace this constraint with the qualified minimum stable version.

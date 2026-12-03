@@ -27,6 +27,7 @@ done
 php "$back/tests/Fixtures/Composer/prepare-native-dev-resolution.php" "$target" --prepare all
 php "$root/back/tests/Fixtures/Assembly/prepare.php" "$target" "$workspace/sources"
 composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
+php "$back/tests/Fixtures/Composer/prepare-native-dev-resolution.php" "$target" --verify all
 composer --working-dir="$target" audit --locked
 composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist
 for slug in mails auth users settings; do
