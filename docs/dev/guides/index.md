@@ -32,3 +32,9 @@ $sender->send($mail, $recipient);
 ~~~
 
 Pour des contenus réutilisables et traduits, déclarez un MailTemplateProviderInterface dans votre module puis utilisez RegisteredMailRenderer::render(id, locale, variables). Le renderer vérifie les variables et utilise Twig ; le sender effectue l'envoi. Un transport indisponible ou une configuration manquante doit être traité comme une erreur, pas comme une livraison réussie.
+
+## Personnalisation native / Native customization
+
+Consultez le [contrat actuel FR](mail-customization.md) ou [EN](mail-customization.en.md) pour les modèles personnalisables, l'apparence, les préférences App, les autorisations et le transport. Le service ConfiguredMailSender reste le circuit plateforme ; AppContextMailSender est réservé aux modules métiers qui autorisent eux-mêmes l'événement, le propriétaire et le destinataire.
+
+See the [current English contract](mail-customization.en.md) for customization, appearance, App preferences, authorization and delivery. ConfiguredMailSender remains the platform path; AppContextMailSender is for business modules that authorize the event, owner and recipient themselves.

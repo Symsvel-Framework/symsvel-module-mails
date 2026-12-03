@@ -1,6 +1,17 @@
-# Native mail customization (isolated work)
+# Native email customization
 
-Status: initial contract, persistence, restricted rendering, global appearance, BO API and editor, not released. This branch prepares the replacement of the Mail Custom project described in ADR 0002. The central ADR and native providers will be updated during coordinated integration after the current foundation releases. No changes to Back, Core, dev or main.
+## Current contract (qualification)
+
+- Mails owns six tables, eight migrations and the BO/App components. Settings owns the six declarations: sender_email, sender_name, transport, app_customization_enabled, app_custom_transport_enabled, app_sender_domains. The two switches default to off.
+- BO: native ACLs mails.list, mails.appearance:edit, mails.templates:edit, mails.templates:reset and mails.test:send. Auth's six templates are editable in the BO only, with required functional links in HTML and text. GDPR inactivity wording stays native; global appearance can be applied independently. Global incompatible overrides are preserved, logged without personal data, and fall back to native content. There is no separate customization module.
+- App: only active verified accounts with at least one authorized business template. Owners declare all or restricted scope and native access providers. Mails stores per-user preferences and erases them through the GDPR contributor. System templates are excluded. Loss of access preserves preferences until erasure. The profile uses Users' native extension contract.
+- SMTP: global platform transport requires an authorized sender domain for an individual From. Individual SMTP requires both Settings switches, a verified sender, explicit test and activation, TLS/AUTH, and an exact deployment-approved endpoint in SYMSVEL_APP_SMTP_DESTINATIONS. Empty or malformed endpoint policy denies outbound individual SMTP. No silent fallback when a selected transport becomes invalid. Host-level egress and overall execution limits remain mandatory.
+- Business integration: inject AppContextMailSender only after the business event, owner and recipient have been authorized and the business transaction is complete. Native system services continue using RegisteredMailRenderer and ConfiguredMailSender. The context path never reads global overrides; invalid content fails closed.
+- Validation: Mails 7/7 including four actual databases, real Back HTTP/DI, BO/App browser tests and loopback TLS; Auth 5/5, Users 3/3 at their qualified feature revisions. Before release: final dev dependency resolution, user crash tests, coordinated stable Settings/Mails/Auth/Users/ACLs/Roles releases, actual provider delivery and deployment controls. Technical invalid-override warnings exist; native administrative alert integration has not been implemented.
+
+## Historical implementation log
+
+The sections below preserve the original implementation decisions and intermediate state for maintainers. Statements such as “not implemented yet” or “pending CI” describe the corresponding increment, not the current contract above.
 
 ## Variable contract
 

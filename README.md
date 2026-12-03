@@ -15,9 +15,11 @@
 > [!WARNING]
 > **SymSvel est en cours de développement.** Les fonctionnalités et procédures peuvent évoluer ou présenter des anomalies. **Utilisation à vos risques et périls.**
 
-Module de **configuration et d'envoi des e-mails transactionnels** : identité expéditrice via Settings, registre de templates et rendu, intégration à Symfony Mailer. Sur la branche isolée `feat/native-mail-customization`, le chantier de personnalisation native reprend le mécanisme historique XCore. L'éditeur BO, l'apparence globale, l'aperçu, l'envoi de test et le rendu contextuel sont implémentés sur cette branche de travail. Leur intégration intermodules et les CT restent nécessaires ; ces fonctionnalités ne sont pas encore livrées. Voir le [cadrage FR](docs/dev/guides/mail-customization.md) et [EN](docs/dev/guides/mail-customization.en.md).
+Module natif de configuration, rendu, personnalisation et envoi des e-mails transactionnels. Le BO propose l'édition des modèles autorisés, l'apparence globale, les aperçus et les tests. L'App propose les préférences individuelles des comptes éligibles, avec expéditeur vérifié et transport plateforme ou SMTP individuel autorisé. Auth et GDPR conservent leur circuit système ; les modules métier optent explicitement pour le rendu contextuel.
 
-Dépend de Settings et ACLs sur cette branche, et déclare notamment `mails.sender_email`, `mails.sender_name` et `mails.transport`. Voir la [documentation développeur](docs/dev/index.md).
+Native transactional email configuration, rendering, customization and delivery. BO provides authorized template editing, global appearance, previews and self-tests. Eligible App accounts can customize their own preferences, with verified sender and platform or approved individual SMTP delivery. Auth and GDPR retain their system delivery path; business modules explicitly opt into contextual rendering.
+
+Documentation courante : [développeur FR](docs/dev/guides/mail-customization.md), [EN](docs/dev/guides/mail-customization.en.md), [administration FR](docs/admin/index.md), [EN](docs/admin/mail-customization.en.md). Qualification automatisée des quatre SGBD, des interfaces et du Back assemblé réussie au lot 11D ; CT et promotion stable encore requis.
 
 ---
 

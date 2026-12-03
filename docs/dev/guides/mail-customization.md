@@ -1,6 +1,17 @@
-# Personnalisation native des e-mails (chantier isolé)
+# Personnalisation native des e-mails
 
-Statut : lots fonctionnels 1 à 8 implémentés et validés en CI isolée, non livrés ; qualification du lot 9 en cours. Cette branche prépare le remplacement du projet Mail Custom prévu par l'ADR 0002. L'ADR central et les fournisseurs natifs seront actualisés lors de l'intégration coordonnée, après les releases du socle en cours. Aucun changement dans Back, Core, dev ou main.
+## Contrat courant (qualification)
+
+- Mails possède six tables, huit migrations et les composants BO/App. Settings porte les six déclarations : sender_email, sender_name, transport, app_customization_enabled, app_custom_transport_enabled, app_sender_domains. Les deux interrupteurs sont désactivés par défaut.
+- BO : ACL natives mails.list, mails.appearance:edit, mails.templates:edit, mails.templates:reset et mails.test:send. Les six modèles Auth sont éditables uniquement au BO, avec liens fonctionnels obligatoires en HTML et texte. Le texte d'inactivité GDPR reste natif ; l'apparence globale s'applique indépendamment. Les surcharges globales incompatibles sont conservées, journalisées sans données personnelles et le rendu revient au natif. Aucun module de personnalisation distinct.
+- App : uniquement les comptes actifs vérifiés disposant d'au moins un modèle métier autorisé. Les modules déclarent all ou restricted et les fournisseurs natifs d'autorisation. Mails stocke les préférences par compte et les efface via le contributeur GDPR. Modèles système exclus. Retrait du droit sans effacement, jusqu'à la purge. Le profil utilise le contrat d'extension natif Users.
+- SMTP : le transport plateforme exige un domaine expéditeur autorisé pour une adresse individuelle. Le SMTP individuel exige les deux interrupteurs, un expéditeur vérifié, un test et une activation explicites, TLS/AUTH et un endpoint exact autorisé au déploiement via SYMSVEL_APP_SMTP_DESTINATIONS. Une liste vide ou invalide interdit les envois SMTP individuels. Pas de repli silencieux si le transport sélectionné devient invalide. Filtrage egress et limites globales d'exécution obligatoires côté hébergement.
+- Intégration métier : injecter AppContextMailSender après autorisation de l'événement, du propriétaire et du destinataire, et fin de la transaction métier. Les services système continuent d'utiliser RegisteredMailRenderer et ConfiguredMailSender. Le circuit contextuel ne lit jamais les surcharges globales ; un contenu invalide bloque l'envoi.
+- Validation : Mails 7/7 dont quatre bases réelles, Back HTTP/DI réel, navigateurs BO/App et TLS loopback ; Auth 5/5, Users 3/3 sur les révisions qualifiées. Avant publication : résolution dev définitive, CT utilisateur, releases coordonnées Settings/Mails/Auth/Users/ACLs/Roles, livraison réelle fournisseur et contrôles d'hébergement. Les surcharges invalides génèrent des warnings techniques ; leur raccordement aux alertes administratives natives n'est pas implémenté.
+
+## Journal historique d'implémentation
+
+Les sections ci-dessous conservent les décisions et états intermédiaires des lots pour les mainteneurs. Les formulations « reste à implémenter » ou « CI à confirmer » décrivent le lot correspondant, non le contrat courant ci-dessus.
 
 ## Contrat des variables
 

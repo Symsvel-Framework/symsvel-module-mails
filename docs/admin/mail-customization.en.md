@@ -1,8 +1,8 @@
-# Email customization (work branch)
+# Email customization
 
 The **Emails** screen requires mails.list. Choose a template and content language, inspect available variables and required parts, then disable inheritance to edit a part. Insert variables into the selected field; required links must remain functional. Templates without a customization contract are read-only. Editing requires mails.templates:edit, resetting requires mails.templates:reset.
 
-Global appearance requires mails.appearance:edit to change the header/footer, HTTPS logo and colors. Supply HTML and plain text for each header/footer. Transport remains in Settings. Saving never sends email. This work is not released yet; preview and test send remain to be integrated.
+Global appearance requires mails.appearance:edit to change the header/footer, HTTPS logo and colors. Supply HTML and plain text for each header/footer. Transport remains in Settings. Saving never sends email. Preview and test send are implemented in the qualified work, awaiting stable release.
 
 ### Action links and buttons
 
@@ -18,7 +18,7 @@ Preview displays the current draft, subject and HTML/plain-text versions using f
 
 ### Test send
 
-After preview, mails.test:send lets you send a test email to your own verified BO address using the configured transport. Confirm the action; the subject is prefixed [TEST]. No arbitrary recipient or draft persistence. Three attempts per minute per account; check your inbox after acceptance. The feature remains unavailable until the Admins provider is connected.
+After preview, mails.test:send lets you send a test email to your own verified BO address using the configured transport. Confirm the action; the subject is prefixed [TEST]. No arbitrary recipient or draft persistence. Three attempts per minute per account; check your inbox after acceptance. The native Auth/Admins provider checks that the account is active and its email verified.
 
 ### Concurrent changes
 
@@ -28,9 +28,9 @@ If another administrator saved or reset the same content after you opened it, yo
 
 If a save or reset is accepted but reloading fails, BO keeps the displayed content read-only and distinguishes write confirmation from the network error. Refresh to recover permissions and the new revision before further edits.
 
-### App permissions (work in progress)
+### App permissions
 
-Two parameters are declared in the Mails Settings group: enable email customization in the App and allow custom email transport. Both default to disabled. Without App customization, individual transport is never allowed. With customization but no individual transport, accounts will use the platform transport. The App interface and individual sending are not implemented yet; these settings do not make them available.
+Two parameters are declared in the Mails Settings group: enable email customization in the App and allow custom email transport. Both default to disabled. Without App customization, individual transport is never allowed. With customization but no individual transport, accounts will use the platform transport. The Emails profile tab appears only for accounts with at least one authorized business template.
 
 For individual sender addresses on the global transport, enter authorized domains in Settings > Mails (transport:domain, comma-separated). Only authorize domains actually configured with your provider. An empty list blocks individual From addresses without blocking other customization. App feature qualification is ongoing.
 
@@ -38,6 +38,10 @@ For individual sender addresses on the global transport, enter authorized domain
 
 When both switches are enabled, Transport allows saving authenticated SMTP (465/TLS or 587/STARTTLS), testing it using the verified individual From and explicitly activating the result. The test goes to the verified login mailbox. Changing configuration or sender requires requalification; a selected transport that becomes invalid blocks sending instead of silently switching transports. Disabling individual transport in BO enforces the platform path with its sender authorization, preserving preferences. System emails remain on the native path. Before production, HTTPS, APP_DEBUG=0, exclusion of sensitive bodies from logging, execution time limits and outbound network filtering are mandatory. This feature remains under qualification, not released.
 
-App customization is offered only to accounts with at least one authorized business template. Revoking permission hides the feature and blocks operations without erasing preferences. BO test sending now delegates to the native Admins identity through Auth: active account, verified email and completed invitation. Editable Auth templates still require integration; conditional GDPR inactivity text remains native.
+App customization is offered only to accounts with at least one authorized business template. Revoking permission hides the feature and blocks operations without erasing preferences. BO test sending now delegates to the native Admins identity through Auth: active account, verified email and completed invitation. All six Auth templates are editable in BO; conditional GDPR inactivity text remains native.
 
 Individual SMTP additionally requires deployment authorization: SYMSVEL_APP_SMTP_DESTINATIONS contains approved server:port pairs separated by commas. An empty or invalid list denies all individual delivery. Example smtp.example.com:587. The developer configures the list in the backend environment and reloads the runtime. Existing platform transports are unaffected. The platform must also enforce outbound connection and overall request duration limits.
+
+### Pre-release qualification
+
+On Choralys --dev check BO save/reset, actual Auth delivery, authorized App business template, verified sender, SMTP test then activation, BO disable, permission loss and GDPR erasure. Without an eligible business module the App tab must stay absent: never install a CI fixture in production.

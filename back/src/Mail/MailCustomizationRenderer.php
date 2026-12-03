@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SymSvel\Module\Mails\Mail;
 
+use Symfony\Contracts\Translation\TranslatorInterface;
+
 /**
  * An intentionally limited editable format, not a Twig environment.
  * HTML is parsed with DOM and reconstructed from an explicit allowlist.
@@ -12,6 +14,8 @@ final class MailCustomizationRenderer
 {
     private const TOKEN = '/\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/u';
     private const TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li', 'blockquote', 'h1', 'h2', 'h3', 'div', 'span', 'a'];
+
+    public function __construct(private readonly ?TranslatorInterface $translator = null) {}
 
     /** Render a static appearance fragment with no access to message variables. */
     public function renderStaticPart(string $source, string $part, ?string $accent = null): string
@@ -34,11 +38,19 @@ final class MailCustomizationRenderer
     /** Synthetic values only; no account, token or business service is invoked. */
     public function sampleVariables(MailTemplate $template, string $locale = 'en'): array
     {
+        $language = str_starts_with(strtolower($locale), 'fr') ? 'fr' : 'en';
+        // Standalone validators use the same shipped catalogue; production
+        // resolves it through Symfony's translator.
+        $catalogue = require dirname(__DIR__, 2).'/translations/mails.'.$language.'.php';
+        $example = $this->translator?->trans('preview.variable', [], 'mails', $language) ?? $catalogue['preview.variable'];
+        if ($example === 'preview.variable') {
+            $example = $catalogue['preview.variable'];
+        }
         $samples = [];
         foreach ($template->customizationVariables ?? [] as $variable) {
             $samples[$variable->name] = $variable->kind === 'url'
                 ? 'https://example.invalid/mail-preview'
-                : (str_starts_with($locale, 'fr') ? 'Exemple' : 'Example');
+                : $example;
         }
 
         return $samples;

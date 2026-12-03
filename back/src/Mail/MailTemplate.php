@@ -18,7 +18,7 @@ final readonly class MailTemplate
         public ?array $customizationVariables = null,
         public string $appCustomization = 'none',
     ) {
-        if (!preg_match('/^[a-z][a-z0-9_.-]+$/D', $id) || $locales === []) {
+        if (strlen($id) > 190 || !preg_match('/^[a-z][a-z0-9_.-]+$/D', $id) || $locales === []) {
             throw new \InvalidArgumentException('Invalid mail template identifier or empty locales.');
         }
         foreach ($locales as $locale => $paths) {
@@ -29,7 +29,7 @@ final readonly class MailTemplate
             }
         }
         if (!in_array($appCustomization, ['none', 'all', 'restricted'], true)
-            || ($appCustomization !== 'none' && ($customizationVariables === null || strlen($id) > 190
+            || ($appCustomization !== 'none' && ($customizationVariables === null
                 || str_starts_with($id, 'auth.') || str_starts_with($id, 'gdpr.')))) {
             throw new \InvalidArgumentException('Invalid App mail customization scope.');
         }

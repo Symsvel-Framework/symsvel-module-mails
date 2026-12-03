@@ -48,6 +48,21 @@ final class MailCustomizationRendererTest extends TestCase
         return ['resetUrl' => 'https://example.test/reset?a=1&b=2', 'name' => '<b>Été & {{ resetUrl }}</b>'];
     }
 
+    public function testPreviewSamplesUseNativeCatalogueAndEnglishFallback(): void
+    {
+        $translator = new \Symfony\Component\Translation\Translator('en');
+        $translator->addLoader('array', new \Symfony\Component\Translation\Loader\ArrayLoader());
+        foreach (['en', 'fr'] as $locale) {
+            $translator->addResource('array', require dirname(__DIR__, 2).'/translations/mails.'.$locale.'.php', $locale, 'mails');
+        }
+        foreach ([new MailCustomizationRenderer(), new MailCustomizationRenderer($translator)] as $renderer) {
+            self::assertSame('Exemple', $renderer->sampleVariables($this->template(), 'fr')['name']);
+            self::assertSame('Example', $renderer->sampleVariables($this->template(), 'en')['name']);
+            self::assertSame('Example', $renderer->sampleVariables($this->template(), 'de')['name']);
+            self::assertSame('https://example.invalid/mail-preview', $renderer->sampleVariables($this->template(), 'fr')['resetUrl']);
+        }
+    }
+
     public function testRendersAndEscapesValuesWithoutExecutingTwig(): void
     {
         $source = new MailCustomization('Bonjour {{ name }}', '<p>{{ name }}</p><a href="{{ resetUrl }}">Continuer</a>', 'Lien : {{ resetUrl }}');

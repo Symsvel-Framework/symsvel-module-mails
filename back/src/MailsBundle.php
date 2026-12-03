@@ -111,7 +111,7 @@ final class MailsBundle extends AbstractBundle
         $builder->register(MailsPermissionProvider::class)->addTag('symsvel.acls.permission_provider');
         $builder->register(BoMailsController::class)->setAutowired(true)->addTag('controller.service_arguments');
         $builder->register(\SymSvel\Module\Mails\Controller\AppMailsController::class)->setAutowired(true)->addTag('controller.service_arguments');
-        $builder->register(MailCustomizationRenderer::class);
+        $builder->register(MailCustomizationRenderer::class)->setAutowired(true);
         $builder->register(\SymSvel\Module\Mails\Repository\AppMailPreferencesRepository::class)->setAutowired(true);
         $builder->register(\SymSvel\Module\Mails\Repository\AppMailSenderVerification::class)
             ->setArgument('$db', new Reference('doctrine.dbal.default_connection'));

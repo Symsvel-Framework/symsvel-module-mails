@@ -1,3 +1,9 @@
 # Compatibilité Composer
 
 La branche Git `dev` (`dev-dev` pour Composer) déclare l'alias `1.0.x-dev` afin de satisfaire les contraintes SemVer des modules consommateurs. Les projets du canal dev exigent explicitement `dev-dev` ; les contraintes de release restent inchangées. Ne pas supprimer cet alias lors d'une promotion sur main. Vérifier la résolution conjointe de tous les modules natifs avant publication (CI Back et CT XT).
+
+## Promotion coordonnée / Coordinated promotion
+
+FR : Mails exige actuellement Settings dev-dev (defaultValue, currentValues, SettingSecretCipher). Intégrer d'abord Mails sur dev, puis remplacer dans Auth la contrainte feature par dev-dev et qualifier Auth/Users avec Mails dev. Les CI des branches isolées ne prouvent pas la résolution définitive du canal. Avant main, publier Settings avec le contrat requis, remplacer la dépendance Mails par la version minimale stable qualifiée, publier Mails puis remplacer les contraintes Auth/Users par les versions stables nécessaires. Ne pas supprimer les alias dev ni modifier minimum-stability pour contourner le solveur. Les PR dev→main existantes restent la seule PR par dépôt. Aucun merge stable avant CT et CI verts.
+
+EN: Mails currently requires Settings dev-dev (defaultValue, currentValues, SettingSecretCipher). Promote Mails to dev first, then replace Auth's feature constraint with dev-dev and qualify Auth/Users against Mails dev. Isolated branch CI does not prove final development-channel resolution. Before main, publish Settings with the required contract, replace Mails' constraint with the qualified minimum stable version, release Mails, and replace Auth/Users constraints with the necessary stable versions. Preserve dev aliases and do not relax minimum-stability to bypass the solver. Existing dev→main PRs remain the only PR per repository. No stable merge before user crash tests and green CI.
