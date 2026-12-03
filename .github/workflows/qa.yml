@@ -224,3 +224,45 @@ jobs:
           SYMSVEL_MAILS_TEST_ENGINE: ${{ matrix.engine }}
           SYMSVEL_MAILS_TEST_PASSWORD: symsvel_ci_only
         run: vendor/bin/phpunit -c back/phpunit.xml.dist back/tests/Integration/MailDatabaseMatrixTest.php
+
+  assembled-mails:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-back
+          ref: dev
+          path: .assembly/back
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-auth
+          ref: a51fb79b08a3aa661bfd442b0d91e7ec599d8598
+          path: .assembly/auth
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-users
+          ref: 817c85e1f7e5d6cf0b2ab2f6e88cb38949ea3281
+          path: .assembly/users
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-settings
+          ref: dev
+          path: .assembly/settings
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, ctype, iconv, intl, sodium, curl, openssl, dom, mbstring
+          coverage: none
+          tools: composer:v2
+      - name: Qualify assembled native Mails through real HTTP
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          bash back/tests/Fixtures/Assembly/qualify.sh .assembly/back .assembly/auth .assembly/users .assembly/settings

@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Real native Back, migrations, ACL, routing and HTTP; disposable workspace only.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/../../../.." && pwd -P)"
+[[ $# == 4 ]] || exit 1
+back="$(cd "$1" && pwd -P)"
+auth="$(cd "$2" && pwd -P)"
+users="$(cd "$3" && pwd -P)"
+settings="$(cd "$4" && pwd -P)"
+workspace="$(mktemp -d)"
+target="$workspace/backend"
+server_pid=''
+cleanup() {
+    if [[ -n "$server_pid" ]]; then kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; fi
+    rm -rf -- "$workspace"
+}
+trap cleanup EXIT
+mkdir -p "$target" "$workspace/.symsvel" "$workspace/sources"
+git -C "$back" archive HEAD | tar -x -C "$target"
+rm -f "$target/composer.lock"
+for entry in "mails:$root" "auth:$auth" "users:$users" "settings:$settings"; do
+    slug="${entry%%:*}"; source="${entry#*:}"
+    mkdir "$workspace/sources/$slug"
+    git -C "$source" archive HEAD | tar -x -C "$workspace/sources/$slug"
+    echo "$slug $(git -C "$source" rev-parse HEAD)"
+done
+php "$back/tests/Fixtures/Composer/prepare-native-dev-resolution.php" "$target" --prepare all
+php "$root/back/tests/Fixtures/Assembly/prepare.php" "$target" "$workspace/sources"
+composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
+composer --working-dir="$target" audit --locked
+composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist
+for slug in mails auth users settings; do
+    test -L "$target/vendor/symsvel-framework/module-$slug"
+    test "$(realpath "$target/vendor/symsvel-framework/module-$slug")" = "$workspace/sources/$slug"
+done
+cd "$target"
+php scripts/symsvel-module-precache.php
+php "$back/tests/Fixtures/Deployment/activate-maintenance-assembly.php" "$target"
+cp "$root/back/tests/Fixtures/Assembly/QualificationMailProvider.php" src/QualificationMailProvider.php
+cat >> config/services.yaml <<'YAML'
+
+    App\QualificationMailProvider:
+        tags: ['symsvel.mails.template_provider', 'symsvel.mails.app_template_access_provider']
+YAML
+mkdir -p templates/qualification var
+printf '%s\n' 'Qualification subject' > templates/qualification/subject.twig
+printf '%s\n' '<p>Qualification body</p>' > templates/qualification/body.html.twig
+printf '%s\n' 'Qualification body' > templates/qualification/body.txt.twig
+cat > .env.local <<'ENV'
+APP_ENV=prod
+APP_DEBUG=0
+APP_SECRET=symsvel-mails-qualification-only
+DATABASE_URL="sqlite:///%kernel.project_dir%/var/qualification.sqlite"
+SYMSVEL_BO_ORIGIN="https://bo.qualification.test"
+SYMSVEL_APP_ORIGIN="https://app.qualification.test"
+SYMSVEL_FRONT_ORIGIN="https://front.qualification.test"
+SYMSVEL_CORS_ALLOW_ORIGIN='^https://(bo|app|front)\.qualification\.test$'
+ENV
+export APP_ENV=prod APP_DEBUG=0
+export DATABASE_URL="sqlite:///$target/var/qualification.sqlite"
+printf '{"schema":1,"status":"running"}\n' > ../.symsvel/setup.json
+php bin/console lint:container --env=prod --no-interaction
+php bin/console doctrine:migrations:execute 'DoctrineMigrations\Version20000000000000' --up --no-interaction
+php bin/console symsvel:module:migrations:compile --source=composer --workspace="$workspace" --execute --setup-initial --no-interaction
+php bin/console symsvel:settings:sync --no-interaction
+printf '{"schema":1,"status":"database_ready"}\n' > ../.symsvel/setup.json
+printf '%s' '{"email":"dev@qualification.test","password":"Qualification-Only-2026!","language":"en"}' | php bin/console symsvel:admins:bootstrap:stdin --no-interaction
+php bin/console symsvel:admins:bootstrap:verify --no-interaction
+printf '{"schema":1,"status":"completed"}\n' > ../.symsvel/setup.json
+php bin/console cache:clear --env=prod --no-interaction
+php -S 127.0.0.1:18766 -t public public/index.php > "$workspace/http.log" 2>&1 &
+server_pid=$!
+for attempt in $(seq 1 30); do
+    if curl --silent --output /dev/null http://127.0.0.1:18766/api/health; then break; fi
+    sleep 1
+done
+if ! php "$root/back/tests/Fixtures/Assembly/check.php" "$target"; then
+    tail -n 100 "$workspace/http.log" >&2
+    exit 1
+fi
