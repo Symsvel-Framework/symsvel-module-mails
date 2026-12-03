@@ -270,3 +270,33 @@ The assembled-mails job uses real Back dev and its native resolution, precache, 
 ## Administrative alerts for incompatible overrides
 
 The native BO `boAlerts` provider calls `GET /apibo/mails/alerts` (`mails.list` ACL, no-store). The server checks stored global overrides for currently registered templates/locales and appearance rows for available locales, read-only, with existing validators and fictional values. One alert per template/locale or stored appearance/locale, no EN inheritance duplicates, content, variable values or App data. The alert bar links to Emails; save/reset already emits `symsvel:alerts-changed`. Overrides are retained; rendering and repair ACLs are unchanged. Orphan rows for unregistered templates/locales and violations dependent solely on real runtime values are not covered by this static diagnostic; rendering logs remain necessary. PHP, BO and assembled HTTP tests and user crash tests are required.
+
+## Individual SMTP operating qualification (2026-12-03)
+
+Individual SMTP is optional, not an installation prerequisite. The developer and operator must qualify hosting before enabling it. SymSvel does not configure firewalls, DNS, PHP pools or provider SMTP accounts.
+
+### Application contract and limits
+
+- Deployment allowlist `SYMSVEL_APP_SMTP_DESTINATIONS` defaults to empty. Allow only exact provider DNS:port pairs (465/TLS or 587/STARTTLS), never broad domains or arbitrary Internet access. Malformed rules deny all individual SMTP. Reload the runtime after changes. Stored configuration, a previous test or active selection is not proof of availability.
+- Each attempt resolves A/AAAA again, rejects any non-public address, pins the connection IP and verifies certificate/SNI against the original hostname. TLS 1.2/1.3 and AUTH are mandatory. No automatic retry or silent fallback for a selected SMTP configuration that becomes inadmissible. Rendering and identity checks precede network I/O; no DNS/SMTP under transaction locks.
+- The native socket is configured for **8 seconds per operation**, not an overall deadline: DNS, connection, TLS, commands, data and shutdown may accumulate. The loopback TLS test preserves the actual timeout and additionally checks that a silent TLS server fails without AUTH or delivery. It does not qualify hosting network routes, DNS or execution limits.
+- App tests share 3 attempts/minute/account and 100/hour/installation; failed network attempts consume quota. These quotas do not bound concurrency, request cost or business throughput. Business modules limit their own sends. Multi-instance application limits require shared cache storage and locks.
+
+### Operator checks (before activation)
+
+| Check | Acceptance criterion |
+| --- | --- |
+| Network egress | Filtering applies to the actual PHP identity/pool and relevant CLI/worker processes, IPv4 and IPv6: only approved DNS, approved individual SMTP endpoints on 465/587 and explicitly authorized legitimate project dependencies. Deny internal, loopback, link-local, metadata services and unauthorized translation/encapsulation routes for individual SMTP traffic. Do not break legitimate local project services. Maintain provider IPs in network policy. |
+| Overall duration | A real hosting execution deadline including blocking DNS and I/O, terminating the worker on expiry (e.g. PHP-FPM `request_terminate_timeout` and CLI/worker supervision). Agree on the budget with the operator; align proxy/client deadlines so they do not hide still-running work. `max_execution_time` or an Nginx timeout alone does not prove termination. |
+| Capacity and concurrency | Size pool, memory, connection and concurrency limits; verify a slow destination cannot monopolize all workers and that health/native flows remain available. Test quotas do not replace these limits. |
+| Confidentiality | HTTPS, APP_ENV=prod, APP_DEBUG=0, profiler disabled, no body, Bearer, password, DSN or SMTP transcript capture in logs/proxy/APM. Back up APP_SECRET alongside data with separate access controls. |
+| Provider | Dedicated qualification account, authorized From, accepted TLS and AUTH, actual receipt at the verified login mailbox. HTTP 202 means transport acceptance, not mailbox delivery. |
+
+### Crash tests in an isolated production-representative environment
+
+1. Record configured limits and IPv4/IPv6 policies, then verify from the actual application process using controlled test endpoints and accounts. Do not scan internal networks or send secrets to unapproved destinations.
+2. With no approved endpoint, test a syntactically valid configuration: refusal without SMTP network traffic, no new activation and unchanged system transport. Approve a controlled endpoint, verify receipt of a test, explicitly activate and exercise an authorized business send. If no eligible business module is installed, verify the tab remains absent; qualify the positive path in a dedicated test project.
+3. Verify wrong certificate, rejected AUTH, destination removal and a slow/unreachable server. Check no disclosure or silent fallback, actual worker termination within the hosting budget, and health during/after modest concurrent attempts. Use controlled fixtures/services only; do not stress a third-party provider.
+4. Remove endpoint authorization, reload the runtime, disable individual transport in BO and verify system/platform paths. Confirm preference retention, permission revocation and GDPR erasure in their dedicated crash tests.
+
+Retain only non-sensitive evidence: revisions, environment, verified policy, budget and observed duration, statuses, worker counts and receipt result. After interruption during delivery, SMTP acceptance may be uncertain; never automatically retry. If any check is missing, keep individual transport disabled and the allowlist empty; App customization and platform transports remain available according to permissions. Loopback CI alone is insufficient to authorize production use.

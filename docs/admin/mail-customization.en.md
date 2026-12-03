@@ -50,3 +50,7 @@ On Choralys --dev check BO save/reset, actual Auth delivery, authorized App busi
 ### Customization alerts
 
 An incompatible global override appears in BO alerts for accounts authorized to view Emails. Open Emails, select the indicated template and language or appearance, then repair or reset according to your permissions. The alert disappears after correction and native refresh. Content is never automatically deleted; runtime-value-dependent errors remain in technical logs.
+
+### Individual SMTP operating conditions
+
+Do not enable individual transport until the developer and host have completed [network, duration and security qualification](../dev/guides/mail-customization.en.md#individual-smtp-operating-qualification-2026-12-03). The 8-second socket timeout is not a maximum delivery duration. Without these guarantees, keep individual transport disabled and its allowlist empty. App customization and platform transport do not require individual activation. Verify receipt of an accepted test in your mailbox; do not automatically retry after an interruption.

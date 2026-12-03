@@ -270,3 +270,33 @@ Le job assembled-mails reprend le Back dev réel et ses scripts natifs de résol
 ## Alertes administratives des surcharges incompatibles
 
 Le provider BO natif `boAlerts` appelle `GET /apibo/mails/alerts` (ACL `mails.list`, no-store). Le serveur vérifie en lecture seule les surcharges globales stockées des modèles et langues actuellement enregistrés ainsi que les apparences des langues disponibles, avec les validateurs existants et des valeurs fictives. Une alerte par modèle/langue ou apparence/langue stockée, sans doublon lié au fallback EN, sans contenu, valeur de variable ni donnée App. La barre d'alertes renvoie vers E-mails ; sauvegarde/restauration déclenchent déjà `symsvel:alerts-changed`. Les surcharges restent conservées, les règles de rendu et les ACL de correction ne changent pas. Les lignes orphelines de modèles/langues non enregistrés et les violations dépendantes des seules valeurs réelles ne sont pas couvertes par ce diagnostic statique ; les logs de rendu restent nécessaires. Tests PHP et BO, HTTP assemblé et CT utilisateur requis.
+
+## Qualification des conditions d'exploitation SMTP individuel (03/12/2026)
+
+Le SMTP individuel est une capacité optionnelle, pas un prérequis d'installation. Le développeur et l'exploitant doivent qualifier l'hébergement avant d'autoriser cette capacité. SymSvel ne configure ni pare-feu, ni DNS, ni pool PHP, ni compte SMTP du fournisseur.
+
+### Contrat applicatif et limites
+
+- La liste de déploiement `SYMSVEL_APP_SMTP_DESTINATIONS` est vide par défaut. Autoriser seulement les couples DNS:port exacts du fournisseur (465/TLS ou 587/STARTTLS), jamais un domaine générique ou un accès Internet arbitraire. Une liste malformée interdit tous les SMTP individuels. Recharger le runtime après modification. Une adresse stockée, un test antérieur ou un choix actif ne constituent pas une preuve de disponibilité.
+- Chaque tentative résout de nouveau A/AAAA, refuse toute adresse non publique, épingle l'IP de connexion et vérifie le certificat/SNI pour le nom d'origine. TLS 1.2/1.3 et AUTH sont obligatoires. Aucun retry automatique, aucun basculement silencieux d'un SMTP sélectionné devenu inadmissible. Le rendu et les vérifications d'identité précèdent le réseau ; aucun DNS/SMTP sous verrou de transaction.
+- Le socket natif est configuré à **8 secondes par opération**. Ce n'est pas un budget global : DNS, connexion, TLS, commandes, données et fermeture peuvent cumuler leurs durées. Le test TLS en boucle locale conserve le vrai timeout et vérifie en plus qu'un serveur TLS silencieux échoue sans AUTH ni envoi. Il ne valide pas les routes réseau, DNS ni limites du serveur d'hébergement.
+- Les essais App partagent 3 tentatives/minute/compte et 100/heure/installation ; une tentative réseau échouée consomme son quota. Ces quotas ne bornent pas la concurrence, le coût d'une requête ou le débit métier. Les modules métier limitent leurs propres envois. En multi-instance, les limites applicatives exigent stockage de cache et verrous partagés.
+
+### Contrôles de l'exploitant (avant activation)
+
+| Contrôle | Critère d'acceptation |
+| --- | --- |
+| Réseau sortant | Filtrage appliqué à l'identité/pool PHP et aux processus CLI/worker concernés, IPv4 et IPv6 : seulement DNS approuvé, SMTP individuels approuvés sur 465/587 et autres dépendances légitimes du projet explicitement autorisées. Refus des réseaux internes, loopback, link-local, services de métadonnées et routes de traduction/encapsulation non autorisées pour le trafic SMTP individuel. Ne pas casser les services locaux légitimes du projet. Les IP du fournisseur doivent être maintenues dans la politique réseau. |
+| Durée globale | Limite de durée réelle de traitement côté hébergement, comprenant DNS et I/O bloquantes, avec terminaison du worker en cas de dépassement (par exemple `request_terminate_timeout` PHP-FPM et supervision CLI/worker). Fixer le budget avec l'exploitant ; aligner les délais proxy/client pour qu'ils ne masquent pas un traitement encore actif. `max_execution_time` ou un seul timeout Nginx ne prouvent pas cette terminaison. |
+| Capacité et concurrence | Dimensionner pool, mémoire, nombre de connexions et concurrence ; vérifier qu'une destination lente ne monopolise pas tous les workers et que la santé/les parcours natifs restent disponibles. Aucun quota de test ne remplace ces limites. |
+| Confidentialité | HTTPS, APP_ENV=prod, APP_DEBUG=0, profiler désactivé et aucune capture de corps, Bearer, mot de passe, DSN ou transcript SMTP dans les logs/proxy/APM. Sauvegarder APP_SECRET avec les données sous contrôle d'accès séparé. |
+| Fournisseur | Compte de qualification dédié, adresse From autorisée, TLS et AUTH acceptés, réception réelle dans la boîte de connexion vérifiée. Un HTTP 202 signifie acceptation par le transport, pas livraison en boîte. |
+
+### CT sur un environnement isolé représentatif de la production
+
+1. Relever les limites configurées et les politiques IPv4/IPv6, puis vérifier depuis le véritable processus applicatif, avec des endpoints et comptes de test maîtrisés. Ne pas scanner les réseaux internes ni envoyer de secrets à une destination non autorisée.
+2. Sans endpoint autorisé, tester une configuration syntaxiquement valide : refus sans réseau SMTP, pas d'activation nouvelle, transport système inchangé. Autoriser un endpoint contrôlé, vérifier un test reçu, puis activer explicitement et éprouver un envoi métier autorisé. Si aucun module métier éligible n'est installé, vérifier l'absence de l'onglet ; qualifier le parcours positif sur un projet de test dédié.
+3. Vérifier un certificat incorrect, refus AUTH, retrait de destination et serveur lent/injoignable. Contrôler absence de fuite et de fallback silencieux, terminaison effective du worker dans le budget d'hébergement et santé pendant/après des essais concurrents modestes. Utiliser uniquement des fixtures/services contrôlés ; ne pas tester agressivement un fournisseur tiers.
+4. Retirer l'autorisation, recharger le runtime, désactiver le transport individuel au BO et vérifier les circuits système et plateforme. Confirmer la conservation des préférences, la révocation d'accès et l'effacement GDPR lors des CT dédiés.
+
+Conserver uniquement les preuves non sensibles : révisions, environnement, politique vérifiée, budget et durée constatée, statuts, compteurs de workers, résultat de réception. Après une coupure en cours d'envoi, l'acceptation SMTP peut être indéterminée : ne pas relancer automatiquement. Si un contrôle manque, laisser l'option individuelle désactivée et la liste vide ; la personnalisation App et les transports plateforme restent disponibles selon leurs droits. La CI loopback ne suffit pas à autoriser la mise en production.

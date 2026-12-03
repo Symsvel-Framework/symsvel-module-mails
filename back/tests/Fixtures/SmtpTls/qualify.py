@@ -6,6 +6,7 @@ import ssl
 import subprocess
 import tempfile
 import threading
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[4]
 CLIENT = pathlib.Path(__file__).with_name("client.php")
@@ -67,6 +68,16 @@ def qualify(ca, cert, key, mode, scenario):
                 tls = True
                 encrypted.append(conn.version())
             reader = conn.makefile("rb")
+            if scenario == "silent-greeting":
+                # TLS has completed, but the peer never sends its SMTP greeting.
+                # Preserve the production socket timeout; wait for client cleanup.
+                conn.settimeout(14)
+                line = reader.readline(8192)
+                if line:
+                    assert line == b"QUIT\r\n", "Command before SMTP greeting"
+                    commands.append(("QUIT", tls))
+                    conn.sendall(b"221 bye\r\n")
+                return
             conn.sendall(b"220 fixture ESMTP\r\n")
             while True:
                 line = reader.readline(8192)
@@ -140,16 +151,22 @@ def qualify(ca, cert, key, mode, scenario):
     try:
         name = "wrong.example.com" if scenario == "wrong-name" else HOST
         trust = "-" if scenario == "untrusted" else str(ca)
+        started = time.monotonic()
         client = subprocess.run(
             ["php", str(CLIENT), mode, str(port), name, trust],
-            cwd=ROOT, capture_output=True, text=True, timeout=15,
+            cwd=ROOT, capture_output=True, text=True, timeout=20,
         )
+        elapsed = time.monotonic() - started
         thread.join(8)
         assert not thread.is_alive(), "SMTP fixture did not terminate"
         assert not failures, failures
         assert client.returncode == (0 if scenario == "valid" else 10), (
             mode, scenario, client.returncode, client.stderr
         )
+        if scenario == "silent-greeting":
+            # A quick rejection is not evidence that the actual read timed out.
+            assert 7 <= elapsed < 20, ("unexpected socket timeout", elapsed)
+            assert encrypted, "TLS must finish before the silent greeting"
         verbs = [command for command, _ in commands]
         assert all(tls for command, tls in commands if command in ("AUTH", "MAIL", "RCPT", "DATA"))
         if scenario != "no-starttls":
@@ -176,3 +193,4 @@ if __name__ == "__main__":
             for scenario in ("valid", "wrong-name", "untrusted", "no-auth", "bad-auth"):
                 qualify(ca, cert, key, mode, scenario)
         qualify(ca, cert, key, "starttls", "no-starttls")
+        qualify(ca, cert, key, "implicit", "silent-greeting")

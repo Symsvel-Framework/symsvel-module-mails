@@ -29,7 +29,10 @@ $options = $stream->getStreamOptions();
 if ($caFile !== '-') {
     $options['ssl']['cafile'] = $caFile;
 }
-$stream->setHost('127.0.0.1')->setPort((int) $localPort)->setStreamOptions($options)->setTimeout(3.0);
+if ($stream->getTimeout() !== 8.0) {
+    exit(4);
+}
+$stream->setHost('127.0.0.1')->setPort((int) $localPort)->setStreamOptions($options);
 
 $result = 0;
 try {
