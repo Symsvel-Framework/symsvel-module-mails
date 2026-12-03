@@ -84,6 +84,9 @@ final class MailsBundle extends AbstractBundle
         $builder->register(\SymSvel\Module\Mails\Controller\AppMailTransportController::class)->setAutowired(true)->addTag('controller.service_arguments');
         $builder->register(\SymSvel\Module\Mails\Mail\NativeAppSmtpDnsResolver::class);
         $builder->setAlias(\SymSvel\Module\Mails\Mail\AppSmtpDnsResolver::class, \SymSvel\Module\Mails\Mail\NativeAppSmtpDnsResolver::class);
+        $builder->setParameter('env(SYMSVEL_APP_SMTP_DESTINATIONS)', '');
+        $builder->register(\SymSvel\Module\Mails\Mail\AppSmtpDestinationPolicy::class)
+            ->setArgument('$rules', '%env(SYMSVEL_APP_SMTP_DESTINATIONS)%');
         $builder->register(\SymSvel\Module\Mails\Mail\AppSmtpDestinationResolver::class)->setAutowired(true);
         $builder->register(\SymSvel\Module\Mails\Mail\AppSmtpTransportFactory::class);
         $builder->register(\SymSvel\Module\Mails\Mail\AppSmtpDelivery::class)->setAutowired(true);

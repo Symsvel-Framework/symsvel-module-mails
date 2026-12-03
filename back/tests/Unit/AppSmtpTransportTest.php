@@ -88,7 +88,7 @@ final class AppSmtpTransportTest extends TestCase
         $dns = new class implements AppSmtpDnsResolver {
             public function addresses(string $host): array { return ['8.8.8.8', '127.0.0.1']; }
         };
-        $delivery = new AppSmtpDelivery(new AppSmtpDestinationResolver($dns), new AppSmtpTransportFactory());
+        $delivery = new AppSmtpDelivery(new AppSmtpDestinationResolver($dns, new \SymSvel\Module\Mails\Mail\AppSmtpDestinationPolicy('smtp.example.com:587')), new AppSmtpTransportFactory());
         $this->expectException(AppSmtpNetworkException::class);
         $this->expectExceptionMessage('smtp_destination_denied');
         $delivery->send(new AppSmtpConfiguration('smtp.example.com', 587, 'login', 'password'),

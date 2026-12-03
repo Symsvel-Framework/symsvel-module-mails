@@ -24,6 +24,7 @@ final class AppSmtpConfigurationTest extends TestCase
         }
         yield ['smtp.example.com', 25, 'login', 'password'];
         yield ['smtp.example.com', 587, '', 'password'];
+        yield ['smtp.example.com', 587, '0', 'password'];
         yield ['smtp.example.com', 465, 'login', ''];
         yield ['smtp.example.com', 465, "login\r\n", 'password'];
     }
