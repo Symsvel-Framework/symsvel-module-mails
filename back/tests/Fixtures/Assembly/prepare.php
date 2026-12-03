@@ -33,7 +33,7 @@ if ($upgrade) {
     // symfony-cmd interpreter.
     $manifest['scripts']['post-update-cmd'] = array_map(
         static fn (string $command): string => $command === '@auto-scripts'
-            ? '@php bin/console cache:clear --env=prod --no-interaction' : $command,
+            ? '@php bin/console cache:clear --no-interaction' : $command,
         $manifest['scripts']['post-update-cmd'],
     );
     $manifest['config']['bump-after-update'] = false;

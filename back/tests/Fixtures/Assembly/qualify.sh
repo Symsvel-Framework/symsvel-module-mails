@@ -99,7 +99,14 @@ if [[ -n "$users_before" ]]; then
     mkdir "$workspace/sources/users"
     git -C "$users" archive HEAD | tar -x -C "$workspace/sources/users"
     echo "Users upgrade target $(git -C "$users" rev-parse HEAD)"
-    php scripts/symsvel-composer-transaction.php update --no-interaction --prefer-dist --no-progress
+    # A local update is a development operation, not production delivery.
+    # Align both Dotenv and inherited subprocess environment for the fixture.
+    sed -i 's/^APP_ENV=prod$/APP_ENV=dev/' .env.local
+    (
+        export APP_ENV=dev
+        php scripts/symsvel-composer-transaction.php update --no-interaction --prefer-dist --no-progress
+    )
+    sed -i 's/^APP_ENV=dev$/APP_ENV=prod/' .env.local
     cmp vendor/symsvel-framework/module-users/composer.json "$workspace/sources/users/composer.json"
     cmp vendor/symsvel-framework/module-users/back/src/Controller/UserAvatarController.php "$workspace/sources/users/back/src/Controller/UserAvatarController.php"
     php "$root/back/tests/Fixtures/Assembly/check-upgrade.php" "$target" after
