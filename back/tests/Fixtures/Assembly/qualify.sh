@@ -52,11 +52,15 @@ APP_ENV=prod
 APP_DEBUG=0
 APP_SECRET=symsvel-mails-qualification-only
 DATABASE_URL="sqlite:///%kernel.project_dir%/var/qualification.sqlite"
+SYMSVEL_BACK_ORIGIN="http://127.0.0.1:18766"
 SYMSVEL_BO_ORIGIN="https://bo.qualification.test"
 SYMSVEL_APP_ORIGIN="https://app.qualification.test"
 SYMSVEL_FRONT_ORIGIN="https://front.qualification.test"
 SYMSVEL_CORS_ALLOW_ORIGIN='^https://(bo|app|front)\.qualification\.test$'
 ENV
+# The new mandatory Documents module needs its actual qualified storage
+# configuration even when this test exercises another native module.
+php -r 'require "vendor/autoload.php"; $env = (new \SymSvel\Tooling\Installation\DocumentStorageProvisioner())->prepareEnvironment(getcwd(), "", true); foreach ($env as $key => $value) { echo $key."=".json_encode($value, JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR).PHP_EOL; }' >> .env.local
 export APP_ENV=prod APP_DEBUG=0
 export DATABASE_URL="sqlite:///$target/var/qualification.sqlite"
 printf '{"schema":1,"status":"running"}\n' > ../.symsvel/setup.json

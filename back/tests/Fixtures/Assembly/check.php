@@ -41,6 +41,30 @@ function request(string $path, int $expected, string $method = 'GET', ?array $pa
     ensure($status === $expected, $method.' '.$path.' status '.$status.' expected '.$expected.' code '.($json['error']['code'] ?? 'none'));
     return $json;
 }
+/** Real multipart and binary transport, not controller doubles. */
+function avatarRequest(string $path, string $method, ?string $token, int $expected, ?string $file = null): array
+{
+    $headers = ['Accept: '.(str_ends_with($path, '/preview') ? 'image/png' : 'application/json'),
+        'Origin: https://'.(str_starts_with($path, '/apibo/') ? 'bo' : 'app').'.qualification.test'];
+    if ($token !== null) $headers[] = 'Authorization: Bearer '.$token;
+    $curl = curl_init('http://127.0.0.1:18766'.$path);
+    curl_setopt_array($curl, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15]);
+    if ($file !== null) {
+        curl_setopt($curl, CURLOPT_POSTFIELDS, ['file' => new CURLFile($file, 'image/png', 'avatar.png')]);
+    }
+    $body = curl_exec($curl);
+    $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    $type = (string) curl_getinfo($curl, CURLINFO_CONTENT_TYPE);
+    ensure(is_string($body), 'Avatar HTTP transport failed.');
+    ensure($status === $expected, $method.' '.$path.' status '.$status.' expected '.$expected);
+    if ($status === 200 && str_ends_with($path, '/preview')) {
+        ensure(str_starts_with($type, 'image/png'), 'Private avatar MIME incorrect.');
+        return ['bytes' => $body];
+    }
+    return json_decode($body, true, 32, JSON_THROW_ON_ERROR);
+}
+
 try {
     request('/api/health', 200);
     $admin = (int) $db->fetchOne('SELECT id FROM symsvel_admins WHERE email = ?', ['dev@qualification.test']);
@@ -120,7 +144,47 @@ try {
     request('/apibo/settings/mails.app_customization_enabled', 200, 'PUT', ['value' => false], $bo);
     request($appList, 403, token: $app);
     request('/api/mails/transport', 403, token: $app);
-    echo "Real Back container, native modules, migrations, BO and App HTTP qualified.\n";
+    // Qualify the actual Users/Documents integration with both account tokens
+    // and the real native BO ACL, in the same disposable production kernel.
+    $avatarPath = '/api/users/profile/avatar';
+    $boAvatar = '/apibo/users/7/avatar';
+    $image = tempnam(dirname($backend), 'avatar-');
+    if ($image === false) throw new RuntimeException('Avatar fixture file unavailable.');
+    $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==', true);
+    try {
+        ensure(file_put_contents($image, $bytes) === strlen($bytes), 'Avatar fixture write failed.');
+        avatarRequest($avatarPath, 'GET', null, 401);
+        avatarRequest($avatarPath, 'GET', $bo, 401);
+        ensure(avatarRequest($avatarPath, 'GET', $app, 200)['data'] === null, 'Unexpected initial avatar.');
+        $first = avatarRequest($avatarPath, 'POST', $app, 200, $image)['data'];
+        ensure($first['visibility'] === 'private' && $first['size'] === strlen($bytes), 'Private avatar metadata incorrect.');
+        ensure(avatarRequest($avatarPath.'/preview', 'GET', $app, 200)['bytes'] === $bytes, 'App private preview incorrect.');
+        ensure(avatarRequest($avatarPath, 'GET', $other, 200)['data'] === null, 'Other App account saw first avatar.');
+        avatarRequest($avatarPath.'/preview', 'GET', $other, 404);
+        avatarRequest($boAvatar, 'GET', $other, 401);
+        ensure(avatarRequest($boAvatar, 'GET', $bo, 200)['data']['id'] === $first['id'], 'Native BO read ACL or relation incorrect.');
+        $second = avatarRequest($avatarPath, 'POST', $other, 200, $image)['data'];
+        $replacement = avatarRequest($boAvatar, 'POST', $bo, 200, $image)['data'];
+        ensure($replacement['id'] !== $first['id'], 'Avatar replacement reused document.');
+        ensure($db->fetchOne('SELECT id FROM symsvel_documents WHERE id = ?', [$first['id']]) === false, 'Old avatar metadata retained.');
+        ensure(avatarRequest($avatarPath, 'GET', $other, 200)['data']['id'] === $second['id'], 'Replacement changed another account.');
+        ensure(avatarRequest($boAvatar.'/preview', 'GET', $bo, 200)['bytes'] === $bytes, 'BO private preview incorrect.');
+        ensure(avatarRequest($avatarPath, 'DELETE', $app, 200)['data'] === null, 'App avatar removal failed.');
+        avatarRequest($avatarPath.'/preview', 'GET', $app, 404);
+        ensure(avatarRequest($avatarPath, 'GET', $other, 200)['data']['id'] === $second['id'], 'Deletion changed another account.');
+        ensure(avatarRequest('/apibo/users/8/avatar', 'DELETE', $bo, 200)['data'] === null, 'BO avatar removal failed.');
+        ensure((int) $db->fetchOne('SELECT COUNT(*) FROM symsvel_user_avatars') === 0, 'Avatar relation retained.');
+        ensure((int) $db->fetchOne('SELECT COUNT(*) FROM symsvel_user_avatar_operations') === 0, 'Avatar intent retained.');
+        ensure((int) $db->fetchOne('SELECT COUNT(*) FROM symsvel_documents') === 0, 'Unexpected leftover document metadata.');
+        ensure((int) $db->fetchOne('SELECT COUNT(*) FROM symsvel_document_deletions') === 0, 'Unexpected leftover deletion intent.');
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname($backend).'/storage/private', FilesystemIterator::SKIP_DOTS));
+        foreach ($files as $entry) {
+            ensure(!$entry->isFile() && !$entry->isLink(), 'Unexpected private avatar bytes after removal.');
+        }
+    } finally {
+        unlink($image);
+    }
+    echo "Real Back container, native Mails, Users/Documents, migrations, BO and App HTTP qualified.\n";
 } finally {
     $db->close();
 }
