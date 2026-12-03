@@ -2,11 +2,14 @@
 # Real native Back, migrations, ACL, routing and HTTP; disposable workspace only.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../../../.." && pwd -P)"
-[[ $# == 4 ]] || exit 1
+[[ $# == 4 || $# == 5 ]] || exit 1
 back="$(cd "$1" && pwd -P)"
 auth="$(cd "$2" && pwd -P)"
 users="$(cd "$3" && pwd -P)"
 settings="$(cd "$4" && pwd -P)"
+users_before=""
+if [[ $# == 5 ]]; then users_before="$(cd "$5" && pwd -P)"; fi
+users_initial="${users_before:-$users}"
 workspace="$(mktemp -d)"
 target="$workspace/backend"
 server_pid=''
@@ -18,23 +21,33 @@ trap cleanup EXIT
 mkdir -p "$target" "$workspace/.symsvel" "$workspace/sources"
 git -C "$back" archive HEAD | tar -x -C "$target"
 rm -f "$target/composer.lock"
-for entry in "mails:$root" "auth:$auth" "users:$users" "settings:$settings"; do
+for entry in "mails:$root" "auth:$auth" "users:$users_initial" "settings:$settings"; do
     slug="${entry%%:*}"; source="${entry#*:}"
     mkdir "$workspace/sources/$slug"
     git -C "$source" archive HEAD | tar -x -C "$workspace/sources/$slug"
     echo "$slug $(git -C "$source" rev-parse HEAD)"
 done
 php "$back/tests/Fixtures/Composer/prepare-native-dev-resolution.php" "$target" --prepare all
-php "$root/back/tests/Fixtures/Assembly/prepare.php" "$target" "$workspace/sources"
+php "$root/back/tests/Fixtures/Assembly/prepare.php" "$target" "$workspace/sources" "${users_before:+upgrade}"
 composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
 php "$back/tests/Fixtures/Composer/prepare-native-dev-resolution.php" "$target" --verify all
 composer --working-dir="$target" audit --locked
 composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist
 for slug in mails auth users settings; do
-    test -L "$target/vendor/symsvel-framework/module-$slug"
-    test "$(realpath "$target/vendor/symsvel-framework/module-$slug")" = "$workspace/sources/$slug"
+    if [[ "$slug" == users && -n "$users_before" ]]; then
+        test ! -L "$target/vendor/symsvel-framework/module-users"
+        cmp "$target/vendor/symsvel-framework/module-users/composer.json" "$workspace/sources/users/composer.json"
+    else
+        test -L "$target/vendor/symsvel-framework/module-$slug"
+        test "$(realpath "$target/vendor/symsvel-framework/module-$slug")" = "$workspace/sources/$slug"
+    fi
 done
 cd "$target"
+if [[ -n "$users_before" ]]; then
+    # In this Flex-disabled fixture, publish the exact Users route recipe for
+    # the mirrored package. Tooling must not take ownership of this import.
+    php -r '$p="vendor/symsvel-framework/module-users/recipe/recipe.json"; $r=json_decode(file_get_contents($p),true,32,JSON_THROW_ON_ERROR); $lines=$r["manifests"]["symsvel-framework/module-users"]["files"]["config/routes/users.yaml"]["contents"]; $s=str_replace("@UsersBundle/src/Controller/","../../vendor/symsvel-framework/module-users/back/src/Controller/",implode("\n",$lines)); file_put_contents("config/routes/users.yaml",$s."\n");'
+fi
 php scripts/symsvel-module-precache.php
 php "$back/tests/Fixtures/Deployment/activate-maintenance-assembly.php" "$target"
 cp "$root/back/tests/Fixtures/Assembly/QualificationMailProvider.php" src/QualificationMailProvider.php
@@ -63,6 +76,11 @@ ENV
 php -r 'require "vendor/autoload.php"; $env = (new \SymSvel\Tooling\Installation\DocumentStorageProvisioner())->prepareEnvironment(getcwd(), "", true); foreach ($env as $key => $value) { echo $key."=".json_encode($value, JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR).PHP_EOL; }' >> .env.local
 export APP_ENV=prod APP_DEBUG=0
 export DATABASE_URL="sqlite:///$target/var/qualification.sqlite"
+if [[ -n "$users_before" ]]; then
+    # The native transaction checkpoint reads a concrete URL from .env.local.
+    printf '\nDATABASE_URL="%s"\n' "$DATABASE_URL" >> .env.local
+    sed -i '\|^DATABASE_URL="sqlite:///%kernel.project_dir%/var/qualification.sqlite"$|d' .env.local
+fi
 printf '{"schema":1,"status":"running"}\n' > ../.symsvel/setup.json
 php bin/console lint:container --env=prod --no-interaction
 php bin/console doctrine:migrations:execute 'DoctrineMigrations\Version20000000000000' --up --no-interaction
@@ -72,6 +90,20 @@ printf '{"schema":1,"status":"database_ready"}\n' > ../.symsvel/setup.json
 printf '%s' '{"email":"dev@qualification.test","password":"Qualification-Only-2026!","language":"en"}' | php bin/console symsvel:admins:bootstrap:stdin --no-interaction
 php bin/console symsvel:admins:bootstrap:verify --no-interaction
 printf '{"schema":1,"status":"completed"}\n' > ../.symsvel/setup.json
+if [[ -n "$users_before" ]]; then
+    command -v sqlite3
+    php "$root/back/tests/Fixtures/Assembly/check-upgrade.php" "$target" before
+    # Swap only the isolated source archive. The installed old package remains
+    # a real Composer mirror until the native transaction replaces it.
+    rm -rf -- "$workspace/sources/users"
+    mkdir "$workspace/sources/users"
+    git -C "$users" archive HEAD | tar -x -C "$workspace/sources/users"
+    echo "Users upgrade target $(git -C "$users" rev-parse HEAD)"
+    php scripts/symsvel-composer-transaction.php update --no-interaction --prefer-dist --no-progress
+    cmp vendor/symsvel-framework/module-users/composer.json "$workspace/sources/users/composer.json"
+    cmp vendor/symsvel-framework/module-users/back/src/Controller/UserAvatarController.php "$workspace/sources/users/back/src/Controller/UserAvatarController.php"
+    php "$root/back/tests/Fixtures/Assembly/check-upgrade.php" "$target" after
+fi
 php bin/console cache:clear --env=prod --no-interaction
 php -S 127.0.0.1:18766 -t public public/index.php > "$workspace/http.log" 2>&1 &
 server_pid=$!
