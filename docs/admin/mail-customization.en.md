@@ -45,3 +45,8 @@ Individual SMTP additionally requires deployment authorization: SYMSVEL_APP_SMTP
 ### Pre-release qualification
 
 On Choralys --dev check BO save/reset, actual Auth delivery, authorized App business template, verified sender, SMTP test then activation, BO disable, permission loss and GDPR erasure. Without an eligible business module the App tab must stay absent: never install a CI fixture in production.
+
+
+### Customization alerts
+
+An incompatible global override appears in BO alerts for accounts authorized to view Emails. Open Emails, select the indicated template and language or appearance, then repair or reset according to your permissions. The alert disappears after correction and native refresh. Content is never automatically deleted; runtime-value-dependent errors remain in technical logs.

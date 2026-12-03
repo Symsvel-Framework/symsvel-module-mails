@@ -73,6 +73,20 @@ try {
         }
     }
     ensure(($templates['gdpr.app.inactivity_notice']['editable'] ?? null) === false, 'Legal inactivity text must stay native.');
+    $alertPath = '/apibo/mails/alerts';
+    request($alertPath, 401);
+    request($alertPath, 401, token: $app);
+    ensure(request($alertPath, 200, token: $bo)['data'] === [], 'Unexpected initial Mails alert.');
+    // Simulate an override invalidated by a later provider contract, not an accepted invalid PUT.
+    $db->insert('symsvel_mails_customizations', [
+        'template_id' => 'auth.bo.password_reset', 'locale' => 'en', 'subject' => null,
+        'html' => null, 'text' => 'Obsolete draft', 'revision' => str_repeat('a', 32),
+    ]);
+    ensure(request($alertPath, 200, token: $bo)['data'] === [
+        ['kind' => 'template', 'id' => 'auth.bo.password_reset', 'locale' => 'en'],
+    ], 'Incompatible override missing from native alerts.');
+    request($list.'/auth.bo.password_reset/en', 200, 'DELETE', ['revision' => str_repeat('a', 32)], $bo);
+    ensure(request($alertPath, 200, token: $bo)['data'] === [], 'Restored override still alerts.');
     $path = $list.'/auth.bo.password_reset/en';
     request($path, 422, 'PUT', ['subject' => 'Test', 'html' => '<p>Missing action</p>', 'text' => null, 'revision' => null], $bo);
     $draft = ['subject' => 'Qualified reset', 'html' => null, 'text' => null, 'revision' => null];

@@ -1,5 +1,7 @@
 export default {
   "title": "E-mails",
+  "alertInvalidTemplate": "Modèle d’e-mail incompatible : {template} ({locale}).",
+  "alertInvalidAppearance": "Apparence globale des e-mails incompatible ({locale}).",
   "permissions": {
     "list": "Consulter les modèles et l’apparence des e-mails",
     "appearance_edit": "Modifier l’apparence globale des e-mails",

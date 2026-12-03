@@ -87,3 +87,8 @@ Le SMTP individuel exige en plus une autorisation de déploiement : SYMSVEL_APP_
 ### Qualification avant publication
 
 Vérifier sur Choralys --dev : sauvegarde et restauration BO, réception réelle Auth, modèle App métier autorisé, expéditeur vérifié, test puis activation SMTP, désactivation BO, perte des droits et purge GDPR. Sans module métier éligible, l'onglet App doit rester absent : ne pas installer une fixture CI en production.
+
+
+### Alertes de personnalisation
+
+Une surcharge globale incompatible apparaît dans les alertes du BO pour les comptes autorisés à consulter E-mails. Ouvrez E-mails, sélectionnez le modèle et la langue ou l'apparence indiqués, corrigez ou restaurez selon vos droits. L'alerte disparaît après correction et actualisation native. Les contenus ne sont pas supprimés automatiquement ; les erreurs dépendant de valeurs réelles restent dans les logs techniques.

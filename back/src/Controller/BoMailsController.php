@@ -71,6 +71,44 @@ final readonly class BoMailsController
         return self::reply(['data' => $data, 'appearanceLocales' => $this->appearanceLocales(), 'permissions' => $permissions, 'testSendAvailable' => $permissions['test:send'] && ($this->testSender?->available() ?? false)]);
     }
 
+    /** Read-only validation of stored global overrides against currently registered contracts. */
+    #[Route('/alerts', name: 'alerts', methods: ['GET'])]
+    public function alerts(Request $request): JsonResponse
+    {
+        if ($denied = $this->authorize($request, 'list')) {
+            return $denied;
+        }
+
+        $data = [];
+        foreach ($this->registry->all() as $template) {
+            foreach (array_keys($template->locales) as $locale) {
+                $stored = $this->customizations->find($template->id, $locale);
+                if ($stored === null) {
+                    continue;
+                }
+                try {
+                    $this->customizationRenderer->validate($template, $stored);
+                } catch (MailCustomizationViolation) {
+                    $data[] = ['kind' => 'template', 'id' => $template->id, 'locale' => $locale];
+                }
+            }
+        }
+        foreach ($this->appearanceLocales() as $locale) {
+            // Validate actual stored rows once, not every language inheriting EN.
+            $stored = $this->appearances->find($locale);
+            if ($stored === null) {
+                continue;
+            }
+            try {
+                $this->appearanceRenderer->validate($stored);
+            } catch (MailCustomizationViolation) {
+                $data[] = ['kind' => 'appearance', 'locale' => $locale];
+            }
+        }
+
+        return self::reply(['data' => $data]);
+    }
+
     #[Route('/templates/{id}/{locale}', name: 'show', requirements: ['id' => '[a-z][a-z0-9_.-]+', 'locale' => '[a-z]{2}(?:_[A-Z]{2})?'], methods: ['GET'])]
     public function show(Request $request, string $id, string $locale): JsonResponse
     {

@@ -1,6 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import { copy, errorCopy, contentDraft, appearanceDraft, draftViolations, variableToken, insertAt, linkMarkup, linkAtSelection, changeLinkPresentation, previewDocument, writeDraft, readMailSelection, selectionPath, type Variable } from './presentation';
 
+import { boAlerts } from './navigation';
+
+describe('Native Mails alerts', () => {
+  it('uses one protected endpoint, stable identifiers and bilingual messages', async () => {
+    const paths: string[] = [];
+    const data = [
+      { kind: 'template', id: 'auth.bo.password_reset', locale: 'en' },
+      { kind: 'appearance', locale: 'fr' }
+    ];
+    const alerts = await boAlerts(async <T>(path: string): Promise<T> => {
+      paths.push(path);
+      return { data } as T;
+    });
+    expect(paths).toEqual(['/apibo/mails/alerts']);
+    expect(alerts.map(alert => [alert.id, alert.path])).toEqual([
+      ['mails:template:auth.bo.password_reset:en', '/mails'],
+      ['mails:appearance:fr', '/mails']
+    ]);
+    expect(alerts[0].message.fr).toContain('Modèle d’e-mail incompatible');
+    expect(alerts[0].message.en).toContain('Incompatible email template');
+    expect(alerts[1].message.fr).toContain('Apparence globale');
+    expect(alerts[1].message.en).toContain('global email appearance');
+    expect(alerts[0].message.fr).not.toContain('{template}');
+    expect(alerts[1].message.en).not.toContain('{locale}');
+    expect(copy('de', 'alertInvalidTemplate')).toBe(copy('en', 'alertInvalidTemplate'));
+    expect(await boAlerts(async <T>() => ({ data: [] }) as T)).toEqual([]);
+  });
+  it('leaves request failure to the native host', async () => {
+    await expect(boAlerts(async () => { throw new Error('denied'); })).rejects.toThrow('denied');
+  });
+});
+
 const url: Variable = {name: 'resetUrl', kind: 'url', requiredIn: ['html', 'text'], descriptionKey: 'bo.auth.mail.reset_url'};
 describe('Mails editor presentation', () => {
   it('uses the native dictionaries and English fallback', () => {

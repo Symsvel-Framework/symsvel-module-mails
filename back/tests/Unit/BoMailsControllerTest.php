@@ -116,7 +116,7 @@ final class BoMailsControllerTest extends TestCase
         }
         $r = self::request();
         foreach ([
-            $controller->list($r), $controller->show($r, self::ID, 'en'),
+            $controller->list($r), $controller->alerts($r), $controller->show($r, self::ID, 'en'),
             $controller->update($r, self::ID, 'en'), $controller->reset($r, self::ID, 'en'),
             $controller->showAppearance($r, 'en'), $controller->updateAppearance($r, 'en'),
             $controller->resetAppearance($r, 'en'),
@@ -125,6 +125,38 @@ final class BoMailsControllerTest extends TestCase
         ] as $response) {
             self::assertSame($status, $response->getStatusCode());
         }
+    }
+
+    public function testAlertsValidateStoredGlobalOverridesWithoutExposingContentOrWriting(): void
+    {
+        [$controller, $store, $appearance] = $this->fixture(['list']);
+        foreach ([$store, $appearance] as $repo) {
+            foreach (['save', 'delete', 'replaceIfCurrent'] as $method) {
+                $repo->expects(self::never())->method($method);
+            }
+        }
+        $invalid = new MailCustomization(text: 'private draft without action');
+        $store->method('find')->willReturnCallback(static fn (string $id, string $locale) =>
+            $id === self::ID ? $invalid : null);
+        $appearance->method('find')->willReturnCallback(static fn (string $locale) =>
+            $locale === 'en' ? new MailAppearance(accentColor: 'invalid') : null);
+        $response = $controller->alerts(self::request());
+        self::assertSame(200, $response->getStatusCode());
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        self::assertSame(['data' => [
+            ['kind' => 'template', 'id' => self::ID, 'locale' => 'en'],
+            ['kind' => 'appearance', 'locale' => 'en'],
+        ]], self::body($response));
+    }
+
+    public function testAlertsIgnoreValidAndAbsentOverrides(): void
+    {
+        [$controller, $store, $appearance] = $this->fixture(['list']);
+        $store->method('find')->willReturnCallback(static fn (string $id, string $locale) =>
+            $id === self::ID ? new MailCustomization(subject: 'Valid') : null);
+        $appearance->method('find')->willReturnCallback(static fn (string $locale) =>
+            $locale === 'en' ? new MailAppearance(accentColor: '#112233') : null);
+        self::assertSame(['data' => []], self::body($controller->alerts(self::request())));
     }
 
     public static function denials(): iterable

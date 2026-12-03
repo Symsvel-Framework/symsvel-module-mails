@@ -1,5 +1,7 @@
 export default {
   "title": "Emails",
+  "alertInvalidTemplate": "Incompatible email template: {template} ({locale}).",
+  "alertInvalidAppearance": "Incompatible global email appearance ({locale}).",
   "permissions": {
     "list": "View email templates and appearance",
     "appearance_edit": "Edit global email appearance",
