@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import { appApi } from '../../api/session';
   import { copy, explain, type CopyKey } from './profile-mails';
 
@@ -46,14 +47,14 @@
   async function fetchProviders(): Promise<Provider[]> {
     const { data } = await appApi<{ data: Provider[] }>('/api/mails/transport/providers?locale=' + locale);
     if (!Array.isArray(data)) throw new Error('Invalid provider catalogue');
-    const seen = new Set<string>();
+    const seen = new SvelteSet<string>();
     return data.map(item => {
       if (!item || !/^[a-z][a-z0-9_-]{0,99}$/.test(item.id) || ['default', 'smtp'].includes(item.id)
         || seen.has(item.id) || typeof item.label !== 'string' || !Array.isArray(item.fields) || item.fields.length > 16) {
         throw new Error('Invalid provider descriptor');
       }
       seen.add(item.id);
-      const keys = new Set<string>();
+      const keys = new SvelteSet<string>();
       return { id: item.id, label: item.label, fields: item.fields.map(field => {
         if (!field || !/^[a-z][a-z0-9_]{0,63}$/.test(field.key) || keys.has(field.key)
           || typeof field.label !== 'string' || !['text', 'password'].includes(field.type)) throw new Error('Invalid field descriptor');
