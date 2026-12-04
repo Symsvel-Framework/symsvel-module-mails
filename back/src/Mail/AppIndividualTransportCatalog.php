@@ -32,7 +32,7 @@ final class AppIndividualTransportCatalog
     private function register(AppIndividualTransportProviderInterface $provider): void
     {
         $id = $provider->id();
-        if ($id === 'smtp' || !$this->platform->isRegistered($id) || isset($this->providers[$id])
+        if (in_array($id, ['smtp', 'default'], true) || !$this->platform->isRegistered($id) || isset($this->providers[$id])
             || !preg_match('/^[a-z][a-z0-9_-]{0,99}$/D', $id)
             || !$this->validLabel($provider->labelKey())) {
             throw new \LogicException('Invalid or duplicate individual transport declaration.');

@@ -162,6 +162,7 @@
   }
   async function transportAction(action: 'test-send' | 'activate' | 'deactivate'): Promise<void> {
     if (!editable || !snapshot?.revision || (action !== 'deactivate' && (dirty || !storedAvailable))) return;
+    if (action === 'deactivate' && dirty && !window.confirm(t('discard'))) return;
     if (action === 'test-send' && !snapshot.configuration) return;
     if (action === 'activate' && (!snapshot.qualified || snapshot.active)) return;
     if (action === 'deactivate' && !snapshot.selected) return;
@@ -169,6 +170,7 @@
     if (!window.confirm(t(message))) return;
     const revision = snapshot.revision;
     await perform(async () => {
+      clearSecrets();
       needsRefresh = true;
       const body = action === 'test-send' ? { revision, locale: language.toLowerCase().startsWith('fr') ? 'fr' : 'en' } : { revision };
       await appApi('/api/mails/transport/' + action, { method: 'POST', body: JSON.stringify(body) });
@@ -196,7 +198,7 @@
     {:else if snapshot.qualified}<p>{t('smtpQualified')}</p>
     {:else if snapshot.configuration}<p>{t('smtpStored')}</p>
     {:else}<p>{t('smtpAbsent')}</p>{/if}
-    <p>{snapshot.active ? t('smtpActive') : t('platformTransportDefault')}</p>
+    {#if !snapshot.selected}<p>{t('platformTransportDefault')}</p>{/if}
     <label for="app-mail-provider">{t('transportChoice')}</label>
     <select id="app-mail-provider" value={choice} onchange={selectProvider} disabled={!editable}>
       <option value="default">{t('platformTransportDefault')}</option>

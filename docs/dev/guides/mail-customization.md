@@ -326,3 +326,5 @@ GET /api/mails/transport/providers?locale=fr expose les fournisseurs supplément
 ### Sélecteur App (PR draft)
 
 Le choix initial est le transport du projet. Les champs SMTP historiques ne s'affichent qu'après sélection SMTP ; les autres formulaires proviennent des descripteurs du serveur, sans liste de fournisseurs codée en dur. Une configuration sauvegardée mais inactive reste distincte du transport effectivement utilisé. Le test et l'activation restent explicites. Le retour au transport projet passe par Désactiver (conserve la configuration) ou Restaurer les valeurs par défaut (supprime la configuration). Une configuration devenue indisponible est signalée, non testable et désactivable. Tous les paramètres fournisseurs sont effacés du formulaire à chaque tentative et jamais relus. Tests navigateur pour défaut, formulaire dynamique, secrets et indisponibilité.
+
+Une sélection périmée ne doit jamais être présentée comme un retour au transport projet : elle bloque l'envoi jusqu'à désactivation. L'identifiant `default` est réservé à l'héritage UI, jamais à un fournisseur.

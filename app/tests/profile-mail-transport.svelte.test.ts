@@ -108,7 +108,7 @@ describe('Individual transport configuration', () => {
       return { data: { ...empty, configuration: { provider: 'mailpit' }, revision, selected: true } };
     });
     render(ProfileMailTransport, { language: 'en' });
-    await expect.element(page.getByText('This transport is unavailable in the current environment.', { exact: true }).first()).toBeVisible();
+    await expect.element(page.getByRole('alert').filter({ hasText: 'This transport is unavailable in the current environment.' })).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Test transport', exact: true })).toBeDisabled();
     await expect.element(page.getByRole('button', { name: 'Deactivate transport', exact: true })).toBeEnabled();
   });

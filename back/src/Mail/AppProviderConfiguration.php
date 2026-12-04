@@ -10,7 +10,7 @@ final readonly class AppProviderConfiguration
     /** @param array<string,string> $parameters */
     public function __construct(public string $provider, #[\SensitiveParameter] private array $parameters)
     {
-        if (!preg_match('/^[a-z][a-z0-9_-]{0,99}$/D', $provider) || $provider === 'smtp' || count($parameters) > 16) {
+        if (!preg_match('/^[a-z][a-z0-9_-]{0,99}$/D', $provider) || in_array($provider, ['smtp', 'default'], true) || count($parameters) > 16) {
             throw new \InvalidArgumentException('invalid_individual_transport');
         }
         foreach ($parameters as $key => $value) {

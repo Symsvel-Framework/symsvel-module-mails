@@ -326,3 +326,5 @@ GET /api/mails/transport/providers?locale=en exposes additional providers (EN fa
 ### App selector (draft PR)
 
 The initial choice is the project transport. Existing SMTP fields appear only after choosing SMTP; other forms come from server descriptors, without hard-coded provider lists. A saved but inactive configuration is distinct from the transport actually used. Test and activation remain explicit. Return to the project transport by Deactivate (preserves configuration) or Restore defaults (deletes it). An unavailable saved configuration is flagged, cannot be tested and can be deactivated. All provider parameters are cleared after each attempt and never read back. Browser tests cover defaults, dynamic forms, secrets and unavailability.
+
+A stale selection must never be shown as a return to the project transport: delivery is blocked until deactivation. The `default` ID is reserved for UI inheritance, never for a provider.
