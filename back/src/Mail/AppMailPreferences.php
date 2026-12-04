@@ -21,11 +21,14 @@ final readonly class AppMailPreferences
 
     public function catalogue(#[\SensitiveParameter] string $bearer): array
     {
-        return $this->guard->writeForBearer($bearer, fn (int $ownerId, AppMailCustomizationPolicy $policy): array => [
-            'templates' => $this->catalog->forOwner($ownerId),
-            'appearanceLocales' => $this->catalog->appearanceLocales($ownerId),
-            'customTransportEnabled' => $policy->customTransportEnabled,
-        ]);
+        return $this->guard->writeForBearer($bearer, function (int $ownerId, AppMailCustomizationPolicy $policy): array {
+            $templates = $this->catalog->forOwner($ownerId);
+            return [
+                'templates' => $templates,
+                'appearanceLocales' => $templates === [] ? [] : $this->catalog->appearanceLocales($ownerId),
+                'customTransportEnabled' => $policy->customTransportEnabled,
+            ];
+        }, allowTransportOnly: true);
     }
 
     public function template(#[\SensitiveParameter] string $bearer, string $id, string $locale): array
@@ -78,13 +81,13 @@ final readonly class AppMailPreferences
             $snapshot = $this->repository->sender($ownerId);
             $email = $snapshot['value']?->email;
             return [...$snapshot, 'verified' => $email !== null && $this->senderProof->isVerified($ownerId, $email)];
-        });
+        }, allowTransportOnly: true);
     }
 
     public function replaceSender(#[\SensitiveParameter] string $bearer, ?string $revision, AppMailSenderDraft $draft): void
     {
         $this->guard->writeForBearer($bearer, fn (int $ownerId) =>
-            $this->repository->replaceSender($ownerId, $revision, $draft));
+            $this->repository->replaceSender($ownerId, $revision, $draft), allowTransportOnly: true);
     }
 
     public function preview(#[\SensitiveParameter] string $bearer, string $id, string $locale, MailCustomization $draft): RenderedMail

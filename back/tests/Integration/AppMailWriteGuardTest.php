@@ -728,7 +728,7 @@ final class AppMailWriteGuardTest extends TestCase
         self::assertNull($repository->configuration(7)['value']);
     }
 
-    public function testNoEligibleTemplateBlocksEveryGuardedOperationAndPreservesPreferences(): void
+    public function testNoEligibleTemplateOnlyAllowsExplicitTransportOperations(): void
     {
         [$db, $settings, , $store] = $this->fixture();
         foreach (AppMailCustomizationPolicy::KEYS as $key) $settings->set($key, '1');
@@ -751,9 +751,20 @@ final class AppMailWriteGuardTest extends TestCase
         $guard = new AppMailWriteGuard($db, $settings, [$identity], $catalog);
         $operation = fn (int $id) => $store->replaceSender($id, null, new AppMailSenderDraft('trainer@example.test'));
         $this->denied(fn () => $guard->writeForBearer('student', $operation), 'app_mail_owner_ineligible');
-        $this->denied(fn () => $guard->writeForBearer('student', $operation, true), 'app_mail_owner_ineligible');
+        self::assertSame(8, $guard->writeForBearer('student', fn (int $id) => $id, true));
+        self::assertSame(8, $guard->writeForBearer('student', fn (int $id) => $id, allowTransportOnly: true));
+        $settings->set(AppMailCustomizationPolicy::TRANSPORT_KEY, '0');
+        $settings->flush();
+        $this->denied(fn () => $guard->writeForBearer('student', $operation, true), 'app_custom_transport_disabled');
+        $this->denied(fn () => $guard->writeForBearer('student', $operation, allowTransportOnly: true), 'app_mail_owner_ineligible');
+        $settings->set(AppMailCustomizationPolicy::TRANSPORT_KEY, '1');
+        $settings->flush();
+        $this->denied(fn () => $guard->writeForBearer('invalid', $operation, allowTransportOnly: true), 'app_account_unavailable');
         $this->denied(fn () => $guard->write(8, fn () => self::fail('Ineligible business owner admitted.')), 'app_mail_owner_ineligible');
         self::assertNull($store->sender(8)['value']);
+        $guard->writeForBearer('student', $operation, allowTransportOnly: true);
+        self::assertSame('trainer@example.test', $store->sender(8)['value']->email);
+        self::assertNull($store->sender(7)['value']);
         $guard->writeForBearer('trainer', $operation);
         $access->allowed = false;
         $this->denied(fn () => $guard->writeForBearer('trainer', fn () => self::fail('Revoked permission admitted.')), 'app_mail_owner_ineligible');

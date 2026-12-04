@@ -140,7 +140,20 @@ try {
     request('/apibo/settings/mails.app_custom_transport_enabled', 200, 'PUT', ['value' => true], $bo);
     $smtp = request('/api/mails/transport', 200, token: $app)['data'];
     ensure($smtp['configuration'] === null && $smtp['active'] === false, 'Unexpected SMTP default.');
+    $transportOnly = request($appList, 200, token: $other);
+    ensure($transportOnly['data'] === [] && $transportOnly['appearanceLocales'] === []
+        && $transportOnly['customTransportEnabled'] === true, 'Transport-only catalogue leaked content access.');
+    $otherSender = request('/api/mails/sender', 200, token: $other)['data'];
+    ensure($otherSender['customization'] === null, 'Unexpected inherited sender default.');
+    $otherSmtp = request('/api/mails/transport', 200, token: $other)['data'];
+    ensure($otherSmtp['configuration'] === null && $otherSmtp['active'] === false, 'Unexpected inherited transport default.');
+    request($appPath, 403, token: $other);
+    request('/api/mails/appearance/en', 403, token: $other);
+    request('/apibo/settings/mails.app_custom_transport_enabled', 200, 'PUT', ['value' => false], $bo);
+    request($appList, 403, token: $other);
+    request('/api/mails/sender', 403, token: $other);
     request('/api/mails/transport', 403, token: $other);
+    request('/apibo/settings/mails.app_custom_transport_enabled', 200, 'PUT', ['value' => true], $bo);
     request('/apibo/settings/mails.app_customization_enabled', 200, 'PUT', ['value' => false], $bo);
     request($appList, 403, token: $app);
     request('/api/mails/transport', 403, token: $app);

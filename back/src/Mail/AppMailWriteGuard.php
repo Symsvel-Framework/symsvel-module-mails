@@ -38,7 +38,7 @@ final readonly class AppMailWriteGuard
      * @param callable(int, AppMailCustomizationPolicy): T $operation
      * @return T
      */
-    public function writeForBearer(#[\SensitiveParameter] string $rawBearer, callable $operation, bool $requiresCustomTransport = false): mixed
+    public function writeForBearer(#[\SensitiveParameter] string $rawBearer, callable $operation, bool $requiresCustomTransport = false, bool $allowTransportOnly = false): mixed
     {
         if (!$this->account instanceof AppMailBearerIdentity) {
             throw new AppMailAccessDenied('app_account_unavailable');
@@ -52,7 +52,7 @@ final readonly class AppMailWriteGuard
                 throw new AppMailAccessDenied('app_account_unavailable');
             }
             return $operation($ownerId, $policy);
-        }, $requiresCustomTransport);
+        }, $requiresCustomTransport, $allowTransportOnly);
     }
 
     /**
@@ -64,7 +64,7 @@ final readonly class AppMailWriteGuard
      * @param callable(AppMailCustomizationPolicy): T $operation
      * @return T
      */
-    public function write(int $ownerId, callable $operation, bool $requiresCustomTransport = false): mixed
+    public function write(int $ownerId, callable $operation, bool $requiresCustomTransport = false, bool $allowTransportOnly = false): mixed
     {
         if ($ownerId < 1 || $this->account === null) {
             throw new AppMailAccessDenied('app_account_unavailable');
@@ -73,7 +73,7 @@ final readonly class AppMailWriteGuard
             throw new \LogicException('App mail guard owns the transaction.');
         }
 
-        return $this->connection->transactional(function () use ($ownerId, $operation, $requiresCustomTransport): mixed {
+        return $this->connection->transactional(function () use ($ownerId, $operation, $requiresCustomTransport, $allowTransportOnly): mixed {
             if (!$this->account->lockActive($ownerId)) {
                 throw new AppMailAccessDenied('app_account_unavailable');
             }
@@ -85,7 +85,11 @@ final readonly class AppMailWriteGuard
                 throw new AppMailAccessDenied('app_custom_transport_disabled');
             }
 
-            if ($this->catalog->forOwner($ownerId) === []) {
+            // Only explicitly transport-related operations may run without
+            // an eligible business template. Contextual sends and content
+            // operations retain the original catalogue authorization.
+            $transportAccess = $policy->customTransportEnabled && ($requiresCustomTransport || $allowTransportOnly);
+            if (!$transportAccess && $this->catalog->forOwner($ownerId) === []) {
                 throw new AppMailAccessDenied('app_mail_owner_ineligible');
             }
 
