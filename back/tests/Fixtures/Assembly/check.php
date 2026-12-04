@@ -144,6 +144,11 @@ try {
     request($appPath, 200, 'DELETE', ['revision' => $detail['revision']], $app);
     request('/api/mails/transport', 403, token: $app);
     request('/apibo/settings/mails.app_custom_transport_enabled', 200, 'PUT', ['value' => true], $bo);
+    $providers = request('/api/mails/transport/providers?locale=fr', 200, token: $app)['data'];
+    foreach (['mailpit', 'mailhog', 'smtp4dev', 'mailtrap'] as $devTransport) {
+        ensure(!in_array($devTransport, array_column($providers, 'id'), true), 'Development provider visible in production.');
+        request('/api/mails/transport/provider', 409, 'PUT', ['provider' => $devTransport, 'parameters' => [], 'revision' => null], $app);
+    }
     $smtp = request('/api/mails/transport', 200, token: $app)['data'];
     ensure($smtp['configuration'] === null && $smtp['active'] === false, 'Unexpected SMTP default.');
     $transportOnly = request($appList, 200, token: $other);

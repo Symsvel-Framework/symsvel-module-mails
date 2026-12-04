@@ -59,8 +59,11 @@ final readonly class AppMailTransportController
     #[Route('/providers', name: 'providers', methods: ['GET'])]
     public function providers(#[\SensitiveParameter] Request $request): JsonResponse
     {
-        return $this->run($request, fn (string $bearer): JsonResponse =>
-            MailJsonRequest::reply(['data' => $this->preferences->availableProviders($bearer, $request->query->getString('locale', 'en'))]));
+        return $this->run($request, function (string $bearer) use ($request): JsonResponse {
+            $locale = $request->query->all()['locale'] ?? 'en';
+            if (!is_string($locale)) return MailJsonRequest::failure(400, 'invalid_request');
+            return MailJsonRequest::reply(['data' => $this->preferences->availableProviders($bearer, $locale)]);
+        });
     }
 
     #[Route('/provider', name: 'replace_provider', methods: ['PUT'])]
