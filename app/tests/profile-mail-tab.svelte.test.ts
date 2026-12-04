@@ -27,6 +27,7 @@ describe('Optional native mail profile tab', () => {
     api.mockImplementation(async (path) => {
       if (path === '/api/mails/templates') return { data: [], appearanceLocales: [], customTransportEnabled: true };
       if (path === '/api/mails/sender') return { data: { customization: null, revision: null, verified: false } };
+      if (path.startsWith('/api/mails/transport/providers?')) return { data: [] };
       if (path === '/api/mails/transport') return { data: { configuration: null, revision: null, unreadable: false, qualified: false, selected: false, active: false } };
       throw new Error('Unexpected request');
     });
@@ -36,7 +37,7 @@ describe('Optional native mail profile tab', () => {
     await expect.element(page.getByRole('button', { name: 'Appearance', exact: true })).not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: 'Templates', exact: true })).not.toBeInTheDocument();
     await page.getByRole('button', { name: 'Transport', exact: true }).click();
-    await expect.element(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+    await expect.element(page.getByLabelText('Transport choice')).toHaveValue('default');
   });
 
   it('keeps unsaved sender data until the user accepts switching sections', async () => {

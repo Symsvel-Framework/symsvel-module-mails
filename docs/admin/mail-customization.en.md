@@ -57,3 +57,6 @@ Do not enable individual transport until the developer and host have completed [
 
 
 **Environment:** Mailpit, MailHog, smtp4dev and sandbox Mailtrap are offered only in `APP_ENV=dev`. In production, choose SMTP or an installed real provider. An old test value is rejected during delivery until corrected, without automatic fallback. The individual App catalogue follows this rule in the current workstream (integration still to be qualified).
+
+
+In the App profile, the project transport is inherited by default. Choose a provider offered by the server, save parameters, test and explicitly activate. Deactivate preserves individual configuration; Restore defaults deletes it. Dev test transports reuse project services without requesting network parameters. The individual Brevo adapter remains under qualification.

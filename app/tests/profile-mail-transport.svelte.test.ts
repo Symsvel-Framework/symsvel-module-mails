@@ -20,6 +20,7 @@ describe('Individual transport configuration', () => {
       api.mockImplementation(async path => {
         if (path === '/api/mails/templates') return { data: [], appearanceLocales: ['en'], customTransportEnabled: enabled };
         if (path === '/api/mails/sender') return { data: { customization: null, revision: null, verified: false } };
+        if (path.startsWith('/api/mails/transport/providers?')) return { data: [] };
         if (path === '/api/mails/transport') return { data: empty };
         throw new Error('Unexpected request');
       });
@@ -28,6 +29,7 @@ describe('Individual transport configuration', () => {
       const link = page.getByRole('button', { name: 'Transport', exact: true });
       if (enabled) {
         await link.click();
+        await page.getByLabelText('Transport choice').selectOptions('smtp');
         await expect.element(page.getByLabelText('SMTP server')).toBeEnabled();
       } else {
         await expect.element(link).not.toBeInTheDocument();
@@ -39,6 +41,7 @@ describe('Individual transport configuration', () => {
   it('saves exact configuration, clears password and never activates it', async () => {
     let saved = false;
     api.mockImplementation(async (path, init) => {
+      if (path.startsWith('/api/mails/transport/providers?')) return { data: [] };
       expect(path).toBe('/api/mails/transport');
       if (init?.method === 'PUT') {
         expect(JSON.parse(String(init.body))).toEqual({ host: 'smtp.example.com', port: '465', username: 'login', password: 'fixture-secret', revision: null });
@@ -48,6 +51,7 @@ describe('Individual transport configuration', () => {
       return { data: saved ? summary : empty };
     });
     render(ProfileMailTransport, { language: 'en' });
+    await page.getByLabelText('Transport choice').selectOptions('smtp');
     await page.getByLabelText('SMTP server').fill('smtp.example.com');
     await page.getByLabelText('Port and encryption').selectOptions('465');
     await page.getByLabelText('SMTP username').fill('login');
@@ -59,7 +63,8 @@ describe('Individual transport configuration', () => {
   });
 
   it('clears password and fences uncertain writes until refresh', async () => {
-    api.mockImplementation(async (_path, init) => {
+    api.mockImplementation(async (path, init) => {
+      if (path.startsWith('/api/mails/transport/providers?')) return { data: [] };
       if (init?.method === 'PUT') throw new ApiError('Conflict', 409, 'revision_conflict');
       return { data: summary };
     });
@@ -72,9 +77,46 @@ describe('Individual transport configuration', () => {
     expect(api.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
   });
 
+  it('loads dynamic providers, sends write-only parameters and clears them after saving', async () => {
+    let saved = false;
+    api.mockImplementation(async (path, init) => {
+      if (path.startsWith('/api/mails/transport/providers?')) return { data: [
+        { id: 'fixture_api', label: 'API provider', fields: [{ key: 'api_key', label: 'API key', type: 'password' }] },
+        { id: 'mailpit', label: 'Mailpit (development)', fields: [] }
+      ] };
+      if (path === '/api/mails/transport/provider') {
+        expect(JSON.parse(String(init?.body))).toEqual({ provider: 'fixture_api', parameters: { api_key: 'fixture-secret' }, revision: null });
+        saved = true;
+        return { status: 'updated' };
+      }
+      return { data: saved ? { ...empty, configuration: { provider: 'fixture_api' }, revision } : empty };
+    });
+    render(ProfileMailTransport, { language: 'en' });
+    await expect.element(page.getByLabelText('Transport choice')).toHaveValue('default');
+    await page.getByLabelText('Transport choice').selectOptions('fixture_api');
+    await page.getByLabelText('API key').fill('fixture-secret');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.element(page.getByText('Individual configuration saved, not activated.')).toBeVisible();
+    await expect.element(page.getByLabelText('API key')).toHaveValue('');
+    await expect.element(page.getByRole('button', { name: 'Activate transport', exact: true })).toBeDisabled();
+    await expect.element(page.getByRole('button', { name: 'Test transport', exact: true })).toBeEnabled();
+  });
+
+  it('does not offer or test a previously selected unavailable sandbox', async () => {
+    api.mockImplementation(async path => {
+      if (path.startsWith('/api/mails/transport/providers?')) return { data: [] };
+      return { data: { ...empty, configuration: { provider: 'mailpit' }, revision, selected: true } };
+    });
+    render(ProfileMailTransport, { language: 'en' });
+    await expect.element(page.getByText('This transport is unavailable in the current environment.', { exact: true }).first()).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Test transport', exact: true })).toBeDisabled();
+    await expect.element(page.getByRole('button', { name: 'Deactivate transport', exact: true })).toBeEnabled();
+  });
+
   it('resets unreadable configuration with its own revision', async () => {
     let removed = false;
-    api.mockImplementation(async (_path, init) => {
+    api.mockImplementation(async (path, init) => {
+      if (path.startsWith('/api/mails/transport/providers?')) return { data: [] };
       if (init?.method === 'DELETE') {
         expect(JSON.parse(String(init.body))).toEqual({ revision });
         removed = true;
@@ -93,6 +135,7 @@ describe('Individual transport configuration', () => {
     let current = { ...summary };
     let actions = 0;
     api.mockImplementation(async (path, init) => {
+      if (path.startsWith('/api/mails/transport/providers?')) return { data: [] };
       if (init?.method === 'POST') {
         const payload = JSON.parse(String(init.body));
         expect(payload).toEqual(path.endsWith('/test-send') ? { revision: current.revision, locale: 'en' } : { revision: current.revision });

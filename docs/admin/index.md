@@ -99,3 +99,6 @@ N'activez pas le transport individuel tant que le développeur et l'hébergeur n
 
 
 **Environnement :** Mailpit, MailHog, smtp4dev et Mailtrap (sandbox) sont proposés uniquement en `APP_ENV=dev`. En production, choisissez SMTP ou un fournisseur réel installé. Une ancienne valeur de test est refusée à l'envoi jusqu'à correction, sans bascule automatique. L'offre individuelle App suit cette règle dans le chantier en cours (raccordement à qualifier).
+
+
+Dans le profil App, le transport projet est hérité par défaut. Choisissez un fournisseur proposé par le serveur, enregistrez les paramètres, testez et activez explicitement. Désactiver conserve la configuration individuelle ; Restaurer les valeurs par défaut l'efface. Les transports de test en dev réutilisent les services du projet sans demander de paramètres réseau. L'adaptation Brevo individuelle reste en qualification.
