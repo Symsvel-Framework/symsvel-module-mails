@@ -147,7 +147,8 @@ final class MailsBundle extends AbstractBundle
         $builder->register(DoctrineMailCustomizationRepository::class)->setAutowired(true);
         $builder->setAlias(MailCustomizationRepositoryInterface::class, DoctrineMailCustomizationRepository::class);
         $builder->register(MailTransportCatalog::class, MailTransportCatalog::class)
-            ->setArgument('$providers', new TaggedIteratorArgument('symsvel.mails.transport_provider'));
+            ->setArgument('$providers', new TaggedIteratorArgument('symsvel.mails.transport_provider'))
+            ->setArgument('$environment', '%kernel.environment%');
         $builder->register(MailsSettingDefinitionProvider::class, MailsSettingDefinitionProvider::class)
             ->setAutowired(true)
             ->setAutoconfigured(true)

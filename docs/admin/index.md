@@ -96,3 +96,6 @@ Une surcharge globale incompatible apparaît dans les alertes du BO pour les com
 ### Conditions d'exploitation du SMTP individuel
 
 N'activez pas le transport individuel tant que le développeur et l'hébergeur n'ont pas validé la [qualification réseau, durée et sécurité](../dev/guides/mail-customization.md#qualification-des-conditions-dexploitation-smtp-individuel-03122026). Le timeout socket de 8 secondes n'est pas une durée maximale d'envoi. En l'absence de garanties, laissez ce transport désactivé et sa liste de destinations vide. La personnalisation App et le transport plateforme ne nécessitent pas cette activation. Un test accepté doit être vérifié dans la boîte de réception ; après une interruption, ne relancez pas automatiquement.
+
+
+**Environnement :** Mailpit, MailHog, smtp4dev et Mailtrap (sandbox) sont proposés uniquement en `APP_ENV=dev`. En production, choisissez SMTP ou un fournisseur réel installé. Une ancienne valeur de test est refusée à l'envoi jusqu'à correction, sans bascule automatique. L'offre individuelle App suit cette règle dans le chantier en cours (raccordement à qualifier).

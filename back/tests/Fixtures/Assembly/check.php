@@ -79,6 +79,12 @@ try {
     $bo = $issuer->issue(new TokenSubject('bo', $admin), $now)->access->raw;
     $app = $issuer->issue(new TokenSubject('app', 7), $now)->access->raw;
     $other = $issuer->issue(new TokenSubject('app', 8), $now)->access->raw;
+    // The real production registry must reject all development-only values,
+    // even if an old database still contains one.
+    foreach (['mailpit', 'mailhog', 'smtp4dev', 'mailtrap'] as $developmentTransport) {
+        request('/apibo/settings/mails.transport', 400, 'PUT', ['value' => $developmentTransport], $bo);
+    }
+    request('/apibo/settings/mails.transport', 200, 'PUT', ['value' => 'smtp'], $bo);
     $list = '/apibo/mails/templates';
     request($list, 401);
     request($list, 401, token: $app);
