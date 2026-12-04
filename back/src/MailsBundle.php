@@ -149,6 +149,9 @@ final class MailsBundle extends AbstractBundle
         $builder->register(MailTransportCatalog::class, MailTransportCatalog::class)
             ->setArgument('$providers', new TaggedIteratorArgument('symsvel.mails.transport_provider'))
             ->setArgument('$environment', '%kernel.environment%');
+        $builder->register(\SymSvel\Module\Mails\Mail\AppIndividualTransportCatalog::class)
+            ->setAutowired(true)
+            ->setArgument('$providers', new TaggedIteratorArgument('symsvel.mails.individual_transport_provider'));
         $builder->register(MailsSettingDefinitionProvider::class, MailsSettingDefinitionProvider::class)
             ->setAutowired(true)
             ->setAutoconfigured(true)

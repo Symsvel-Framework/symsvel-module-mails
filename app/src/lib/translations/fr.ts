@@ -42,6 +42,8 @@ export default {
     "test_rate_limited": "Limite d’envoi de tests atteinte. Réessayez plus tard.",
     "test_transport_failed": "Le transport n’a pas accepté l’e-mail de test.",
     "test_configuration_invalid": "Vérifiez la configuration de l’expéditeur et du transport.",
+    "invalid_individual_transport": "Configuration de transport individuel invalide.",
+    "individual_transport_unavailable": "Ce transport individuel n’est pas disponible dans cet environnement.",
     "invalid_smtp_configuration": "Configuration SMTP invalide.",
     "smtp_configuration_unreadable": "Configuration SMTP illisible. Réinitialisez-la avant de la recréer.",
     "smtp_dns_failed": "Impossible de résoudre le serveur SMTP.",

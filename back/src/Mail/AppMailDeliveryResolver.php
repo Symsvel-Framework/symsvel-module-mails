@@ -13,6 +13,7 @@ final readonly class AppMailDeliveryResolver
         private AppMailPlatformSenderResolver $platform,
         private AppMailIndividualSenderResolver $individual,
         private AppMailTransportRepository $transports,
+        private ?AppIndividualTransportCatalog $providers = null,
     ) {}
 
     public function resolve(int $ownerId, AppMailCustomizationPolicy $policy): AppMailPlatformSender|AppMailIndividualSender
@@ -40,6 +41,10 @@ final readonly class AppMailDeliveryResolver
             throw new MailTestSendException('smtp_test_required', 409);
         }
 
+        if ($snapshot['value'] instanceof AppProviderConfiguration) {
+            if ($this->providers === null) throw new MailTestSendException('individual_transport_unavailable', 409);
+            $this->providers->requireProvider($snapshot['value']);
+        }
         return new AppMailIndividualSender($identity, $snapshot['value']);
     }
 }

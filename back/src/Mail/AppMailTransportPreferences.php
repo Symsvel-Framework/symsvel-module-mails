@@ -13,6 +13,7 @@ final readonly class AppMailTransportPreferences
         private AppMailWriteGuard $guard,
         private AppMailTransportRepository $repository,
         private AppMailIndividualSenderResolver $senders,
+        private ?AppIndividualTransportCatalog $providers = null,
     ) {}
 
     public function read(#[\SensitiveParameter] string $bearer): array
@@ -24,6 +25,9 @@ final readonly class AppMailTransportPreferences
             $qualified = false;
             if ($summary['configuration'] !== null && $tested !== null) {
                 try {
+                    if (isset($summary['configuration']['provider'])) {
+                        $this->assertAvailable($this->repository->configuration($ownerId)['value']);
+                    }
                     [$senderRevision] = $this->senders->resolve($ownerId);
                     $qualified = $tested === $senderRevision;
                 } catch (MailTestSendException) {
@@ -36,10 +40,25 @@ final readonly class AppMailTransportPreferences
         }, true);
     }
 
-    public function replace(#[\SensitiveParameter] string $bearer, ?string $revision, #[\SensitiveParameter] ?AppSmtpConfiguration $value): void
+    public function replace(#[\SensitiveParameter] string $bearer, ?string $revision, #[\SensitiveParameter] AppSmtpConfiguration|AppProviderConfiguration|null $value): void
     {
-        $this->guard->writeForBearer($bearer, fn (int $ownerId) =>
-            $this->repository->replace($ownerId, $revision, $value), true);
+        $this->guard->writeForBearer($bearer, function (int $ownerId) use ($revision, $value): void {
+            $this->assertAvailable($value);
+            $this->repository->replace($ownerId, $revision, $value);
+        }, true);
+    }
+
+    public function availableProviders(#[\SensitiveParameter] string $bearer, string $locale): array
+    {
+        return $this->guard->writeForBearer($bearer, fn () => $this->providers?->describe($locale) ?? [], true);
+    }
+
+    private function assertAvailable(#[\SensitiveParameter] AppSmtpConfiguration|AppProviderConfiguration|null $value): void
+    {
+        if ($value instanceof AppProviderConfiguration) {
+            if ($this->providers === null) throw new MailTestSendException('individual_transport_unavailable', 409);
+            $this->providers->requireProvider($value);
+        }
     }
 
     public function select(#[\SensitiveParameter] string $bearer, string $revision, bool $active): string
@@ -60,6 +79,7 @@ final readonly class AppMailTransportPreferences
             if ($snapshot['value'] === null) {
                 throw new MailTestSendException('smtp_configuration_required', 409);
             }
+            $this->assertAvailable($snapshot['value']);
             [$senderRevision] = $this->senders->resolve($ownerId);
             if ($this->repository->testedSenderRevision($ownerId) !== $senderRevision) {
                 throw new MailTestSendException('smtp_test_required', 409);

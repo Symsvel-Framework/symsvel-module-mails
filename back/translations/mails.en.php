@@ -8,4 +8,10 @@ return ['preview.subject' => 'Sample message', 'preview.body' => 'This is a samp
     'preview.variable' => 'Example',
     'smtp_test.subject' => '[TEST] Individual SMTP configuration',
     'smtp_test.body' => 'This is a test of your individual SMTP transport. No business delivery has been activated.',
+    'individual_test.subject' => '[TEST] Individual mail transport',
+    'individual_test.body' => 'This is a test of your individual mail transport. No business delivery has been activated.',
+    'individual_transport.mailpit' => 'Mailpit (development)',
+    'individual_transport.mailhog' => 'MailHog (development)',
+    'individual_transport.smtp4dev' => 'smtp4dev (development)',
+    'individual_transport.mailtrap' => 'Mailtrap (sandbox)',
 ];

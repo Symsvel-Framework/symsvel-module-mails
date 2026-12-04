@@ -7,6 +7,7 @@ namespace SymSvel\Module\Mails\Repository;
 use Doctrine\ORM\EntityManagerInterface;
 use SymSvel\Module\Mails\Entity\AppMailOwner;
 use SymSvel\Module\Mails\Mail\AppSmtpConfiguration;
+use SymSvel\Module\Mails\Mail\AppProviderConfiguration;
 use SymSvel\Module\Mails\Mail\AppSmtpUnreadable;
 use SymSvel\Module\Settings\Service\SettingSecretCipher;
 
@@ -17,7 +18,7 @@ final readonly class AppMailTransportRepository
 
     public function __construct(private EntityManagerInterface $entityManager, private SettingSecretCipher $cipher) {}
 
-    /** @return array{value: ?AppSmtpConfiguration, revision: ?string} Internal only. */
+    /** @return array{value: AppSmtpConfiguration|AppProviderConfiguration|null, revision: ?string} Internal only. */
     public function configuration(int $ownerId): array
     {
         $row = $this->entityManager->getConnection()->fetchAssociative(
@@ -29,6 +30,12 @@ final readonly class AppMailTransportRepository
         }
         try {
             $data = json_decode($this->cipher->decrypt($row['configuration']), true, 8, JSON_THROW_ON_ERROR);
+            if (is_array($data) && array_keys($data) === ['purpose', 'owner', 'provider', 'parameters']
+                && $data['purpose'] === 'symsvel.mails.app.provider.v1' && $data['owner'] === $ownerId
+                && is_string($data['provider']) && is_array($data['parameters'])) {
+                $value = new AppProviderConfiguration($data['provider'], $data['parameters']);
+                return ['value' => $value, 'revision' => $row['revision']];
+            }
             if (!is_array($data) || array_keys($data) !== ['purpose', 'owner', 'host', 'port', 'username', 'password']
                 || $data['purpose'] !== 'symsvel.mails.app.smtp.v1' || $data['owner'] !== $ownerId
                 || !is_string($data['host']) || !is_int($data['port'])
@@ -53,10 +60,9 @@ final readonly class AppMailTransportRepository
         }
         $value = $snapshot['value'];
         return [
-            'configuration' => $value === null ? null : [
-                'host' => $value->host, 'port' => $value->port, 'username' => $value->username,
-                'hasPassword' => true,
-            ],
+            'configuration' => $value === null ? null : ($value instanceof AppProviderConfiguration
+                ? ['provider' => $value->provider]
+                : ['host' => $value->host, 'port' => $value->port, 'username' => $value->username, 'hasPassword' => true]),
             'revision' => $snapshot['revision'],
             'unreadable' => false,
         ];
@@ -113,7 +119,7 @@ final readonly class AppMailTransportRepository
         return $next;
     }
 
-    public function replace(int $ownerId, ?string $revision, #[\SensitiveParameter] ?AppSmtpConfiguration $value): void
+    public function replace(int $ownerId, ?string $revision, #[\SensitiveParameter] AppSmtpConfiguration|AppProviderConfiguration|null $value): void
     {
         $key = ['owner_id' => AppMailOwner::id($ownerId)];
         $connection = $this->entityManager->getConnection();
@@ -123,7 +129,12 @@ final readonly class AppMailTransportRepository
         $values = $value === null ? null : [
             'tested_sender_revision' => null,
             'active_sender_revision' => null,
-            'configuration' => $this->cipher->encrypt(json_encode([
+            'configuration' => $this->cipher->encrypt(json_encode($value instanceof AppProviderConfiguration ? [
+                'purpose' => 'symsvel.mails.app.provider.v1',
+                'owner' => $ownerId,
+                'provider' => $value->provider,
+                'parameters' => $value->parameters(),
+            ] : [
                 'purpose' => 'symsvel.mails.app.smtp.v1',
                 'owner' => $ownerId,
                 'host' => $value->host,

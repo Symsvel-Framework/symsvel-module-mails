@@ -9,7 +9,7 @@ use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 /** Dispatch exactly the admitted snapshot, outside the DB transaction. */
 final readonly class AppMailDelivery
 {
-    public function __construct(private MailSender $platform, private AppSmtpDeliveryInterface $individual) {}
+    public function __construct(private MailSender $platform, private AppSmtpDeliveryInterface $individual, private ?AppIndividualTransportCatalog $providers = null) {}
 
     public function send(RenderedMail $mail, string $recipient, #[\SensitiveParameter] AppMailPlatformSender|AppMailIndividualSender $sender): void
     {
@@ -17,7 +17,12 @@ final readonly class AppMailDelivery
             throw new \InvalidArgumentException('Invalid mail recipient.');
         }
         if ($sender instanceof AppMailIndividualSender) {
-            $this->individual->send($sender->configuration, $mail, $recipient, $sender->identity);
+            if ($sender->configuration instanceof AppProviderConfiguration) {
+                if ($this->providers === null) throw new MailTestSendException('individual_transport_unavailable', 409);
+                $this->providers->send($sender->configuration, $mail, $recipient, $sender->identity);
+            } else {
+                $this->individual->send($sender->configuration, $mail, $recipient, $sender->identity);
+            }
             return;
         }
         try {
