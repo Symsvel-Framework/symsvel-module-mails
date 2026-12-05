@@ -22,3 +22,10 @@ EN: the assembled Mails job now starts from immutable pre-avatar Users revision 
 FR : correctif de la fixture d'upgrade : le Setup initial et les tests HTTP restent en prod, mais la transaction locale se déroule avec APP_ENV=dev, dans Dotenv et dans l'environnement des sous-processus. Le cache clear hérite du même environnement. Le retour en prod précède la qualification HTTP. Le garde-fou de Tooling interdisant les migrations locales en production reste intact ; le précédent run a confirmé son refus et le retour arrière annoncé par le lanceur. Aucun contournement par --setup-initial ni modification de code runtime.
 
 EN: upgrade fixture correction: initial Setup and HTTP checks remain in prod, but the local transaction runs with APP_ENV=dev in Dotenv and the child-process environment. Cache clear inherits that environment. Production mode is restored before HTTP qualification. Tooling's guard against local migration execution in production remains intact; the previous run confirmed its refusal and the launcher's reported rollback. No --setup-initial bypass or runtime change.
+
+
+## Intégration Mails/Brevo sur dev / Mails/Brevo dev integration (2026-12-05)
+
+FR : Mails PR #5 et Brevo PR #2 intégrées après qualification automatisée verte (Mails 7/7, Brevo 2/2). La référence temporaire au candidat Brevo devient dev dans assembled-mails. La CI Brevo suit également Mails dev, avec une voie stable distincte. Les versions stables et les manifests Composer ne changent pas ici ; CT local/VPS et envoi réel restent obligatoires avant promotion main.
+
+EN: Mails PR #5 and Brevo PR #2 integrated after green automated qualification (Mails 7/7, Brevo 2/2). The temporary Brevo candidate reference becomes dev in assembled-mails. Brevo CI also follows Mails dev, with a separate stable lane. Stable versions and Composer manifests are unchanged here; local/VPS CT and actual delivery remain required before main promotion.

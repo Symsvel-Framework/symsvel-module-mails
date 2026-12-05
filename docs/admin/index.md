@@ -86,7 +86,7 @@ Le SMTP individuel exige en plus une autorisation de déploiement : SYMSVEL_APP_
 
 ### Qualification avant publication
 
-Vérifier sur Choralys --dev : sauvegarde et restauration BO, réception réelle Auth, modèle App métier autorisé, expéditeur vérifié, test puis activation SMTP, désactivation BO, perte des droits et purge GDPR. Sans module métier éligible, l'onglet App doit rester absent : ne pas installer une fixture CI en production.
+Vérifier sur Choralys --dev : sauvegarde et restauration BO, réception réelle Auth, modèle App métier autorisé, expéditeur vérifié, test puis activation SMTP, désactivation BO, perte des droits et purge GDPR. Sans module métier éligible, les sections Modèles et Apparence restent absentes. Les sections Expéditeur et Transport sont accessibles lorsque les deux interrupteurs sont actifs. Ne pas installer de fixture CI en production.
 
 
 ### Alertes de personnalisation
@@ -101,4 +101,4 @@ N'activez pas le transport individuel tant que le développeur et l'hébergeur n
 **Environnement :** Mailpit, MailHog, smtp4dev et Mailtrap (sandbox) sont proposés uniquement en `APP_ENV=dev`. En production, choisissez SMTP ou un fournisseur réel installé. Une ancienne valeur de test est refusée à l'envoi jusqu'à correction, sans bascule automatique. L'offre individuelle App suit cette règle dans le chantier en cours (raccordement à qualifier).
 
 
-Dans le profil App, le transport projet est hérité par défaut. Choisissez un fournisseur proposé par le serveur, enregistrez les paramètres, testez et activez explicitement. Désactiver conserve la configuration individuelle ; Restaurer les valeurs par défaut l'efface. Les transports de test en dev réutilisent les services du projet sans demander de paramètres réseau. L'adaptation Brevo individuelle reste en qualification.
+Dans le profil App, le transport projet est hérité par défaut. Choisissez un fournisseur proposé par le serveur, enregistrez les paramètres, testez et activez explicitement. Désactiver conserve la configuration individuelle ; Restaurer les valeurs par défaut l'efface. Les transports de test en dev réutilisent les services du projet sans demander de paramètres réseau. Brevo individuel est disponible sur dev avec le module Brevo compatible. La qualification automatisée est verte ; les CT et l'envoi réel restent à valider avant publication.
