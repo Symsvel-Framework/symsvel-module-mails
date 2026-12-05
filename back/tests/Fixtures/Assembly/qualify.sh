@@ -146,6 +146,13 @@ if [[ -n "$brevo" ]]; then
     done
     if ! php "$root/back/tests/Fixtures/Assembly/check.php" "$target" dev; then
         tail -n 100 "$workspace/http-dev.log" >&2
+        # The dev Monolog handler writes to a file, unlike prod stderr.
+        # This workspace contains only synthetic accounts and credentials.
+        # Report error/critical records without dumping request bodies or SQL debug traces.
+        if [[ -f "$target/var/log/dev.log" ]]; then
+            echo "Symfony dev error records:" >&2
+            grep -E '\.(ERROR|CRITICAL|ALERT|EMERGENCY):' "$target/var/log/dev.log" | tail -n 30 >&2 || true
+        fi
         exit 1
     fi
 fi
