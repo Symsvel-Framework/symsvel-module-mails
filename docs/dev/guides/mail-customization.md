@@ -330,3 +330,8 @@ Le choix initial est le transport du projet. Les champs SMTP historiques ne s'af
 Une sélection périmée ne doit jamais être présentée comme un retour au transport projet : elle bloque l'envoi jusqu'à désactivation. L'identifiant `default` est réservé à l'héritage UI, jamais à un fournisseur.
 
 La détection des doublons dans les descripteurs du catalogue App utilise SvelteSet, conformément aux règles de réactivité et de lint du host Svelte 5, sans modification de la validation.
+
+
+### Qualification croisée Mails/Brevo
+
+La CI Mails assemble le commit candidat Brevo dans le Back natif avec les manifestes des modules inchangés, sur un workspace jetable. Le kernel prod contrôle le tag effectif, les traductions FR/EN et fallback, les catalogues BO/App, la séparation entre clé BO et deux clés individuelles chiffrées, les révisions inter-comptes, les refus de test/activation sans expéditeur vérifié. Le même Back redémarre en dev pour vérifier les quatre sandboxes dans les deux catalogues et refuser tout paramètre réseau fourni par le navigateur. Les deux modes GDPR sont testés sur des enveloppes fournisseur, avec préservation d'un autre compte SMTP. Aucun appel réseau Brevo dans l'assemblage ; le bridge est qualifié avec MockHttpClient dans sa propre CI. Le commit candidat Brevo est épinglé jusqu'à l'intégration coordonnée sur dev ; l'envoi réel et les CT utilisateur restent à valider.

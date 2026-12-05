@@ -69,7 +69,10 @@ try {
     request('/api/health', 200);
     $admin = (int) $db->fetchOne('SELECT id FROM symsvel_admins WHERE email = ?', ['dev@qualification.test']);
     ensure($admin > 0, 'Initial BO account missing.');
-    foreach ([7, 8] as $id) {
+    $dev = ($argv[2] ?? '') === 'dev';
+    $hasBrevo = class_exists(\SymSvel\Module\Brevo\BrevoBundle::class);
+    if ($dev && (!$hasBrevo || getenv('APP_ENV') !== 'dev')) throw new RuntimeException('Dev qualification requires the real Brevo fixture.');
+    foreach ($dev ? [] : [7, 8] as $id) {
         $db->insert('symsvel_users', ['id' => $id, 'email' => 'user'.$id.'@qualification.test',
             'password_hash' => password_hash('Qualification-Only-2026!', PASSWORD_ARGON2ID), 'enabled' => 1,
             'created_at' => '2026-12-01 00:00:00', 'email_verified_at' => '2026-12-01 00:00:00']);
@@ -79,6 +82,31 @@ try {
     $bo = $issuer->issue(new TokenSubject('bo', $admin), $now)->access->raw;
     $app = $issuer->issue(new TokenSubject('app', 7), $now)->access->raw;
     $other = $issuer->issue(new TokenSubject('app', 8), $now)->access->raw;
+    if ($dev) {
+        $choices = array_column(request('/apibo/settings', 200, token: $bo)['data'], null, 'key')['mails.transport']['choices'];
+        foreach (['smtp', 'mailpit', 'mailhog', 'smtp4dev', 'mailtrap', 'brevo'] as $id) {
+            ensure(isset($choices[$id]), 'Missing dev platform transport '.$id);
+        }
+        request('/apibo/settings/mails.transport', 200, 'PUT', ['value' => 'mailpit'], $bo);
+        request('/apibo/settings/mails.app_customization_enabled', 200, 'PUT', ['value' => true], $bo);
+        request('/apibo/settings/mails.app_custom_transport_enabled', 200, 'PUT', ['value' => true], $bo);
+        $providers = request('/api/mails/transport/providers?locale=en', 200, token: $other)['data'];
+        $providers = array_column($providers, null, 'id');
+        foreach (['mailpit', 'mailhog', 'smtp4dev', 'mailtrap'] as $id) {
+            ensure(($providers[$id]['fields'] ?? null) === [], 'Sandbox must not accept user network parameters.');
+            request('/api/mails/transport/provider', 422, 'PUT', ['provider' => $id, 'parameters' => ['host' => 'localhost'], 'revision' => null], $other);
+            request('/api/mails/transport/provider', 200, 'PUT', ['provider' => $id, 'parameters' => [], 'revision' => null], $other);
+            $state = request('/api/mails/transport', 200, token: $other)['data'];
+            ensure($state['configuration'] === ['provider' => $id] && !$state['selected'], 'Unexpected dev transport selection.');
+            request('/api/mails/transport', 200, 'DELETE', ['revision' => $state['revision']], $other);
+        }
+        ensure(($providers['brevo']['fields'][0]['label'] ?? null) === 'Brevo API key', 'Brevo not translated in dev.');
+        request('/apibo/settings/mails.transport', 200, 'PUT', ['value' => 'smtp'], $bo);
+        request('/apibo/settings/mails.app_customization_enabled', 200, 'PUT', ['value' => false], $bo);
+        request('/api/mails/transport/providers', 403, token: $other);
+        echo "Real dev kernel: BO/App sandbox catalogue and strict individual parameters qualified.\n";
+        exit(0);
+    }
     // The real production registry must reject all development-only values,
     // even if an old database still contains one.
     foreach (['mailpit', 'mailhog', 'smtp4dev', 'mailtrap'] as $developmentTransport) {
@@ -148,6 +176,43 @@ try {
     foreach (['mailpit', 'mailhog', 'smtp4dev', 'mailtrap'] as $devTransport) {
         ensure(!in_array($devTransport, array_column($providers, 'id'), true), 'Development provider visible in production.');
         request('/api/mails/transport/provider', 409, 'PUT', ['provider' => $devTransport, 'parameters' => [], 'revision' => null], $app);
+    }
+    if ($hasBrevo) {
+        $byId = array_column($providers, null, 'id');
+        ensure(($byId['brevo'] ?? null) === ['id' => 'brevo', 'label' => 'Brevo (API transactionnelle)', 'fields' => [
+            ['key' => 'api_key', 'label' => 'Clé API Brevo', 'type' => 'password'],
+        ]], 'Real Brevo provider or French translation missing.');
+        $en = request('/api/mails/transport/providers?locale=en', 200, token: $other)['data'];
+        ensure($en === request('/api/mails/transport/providers?locale=de', 200, token: $other)['data'], 'Provider EN fallback incorrect.');
+        ensure((array_column($en, null, 'id')['brevo']['fields'][0]['label'] ?? null) === 'Brevo API key', 'Brevo EN translation missing.');
+        $settings = array_column(request('/apibo/settings', 200, token: $bo)['data'], null, 'key');
+        ensure(isset($settings['mails.transport']['choices']['brevo']), 'Brevo BO transport missing.');
+        foreach (['mailpit', 'mailhog', 'smtp4dev', 'mailtrap'] as $id) {
+            ensure(!isset($settings['mails.transport']['choices'][$id]), 'Dev option leaked into BO production.');
+        }
+        ensure(($settings['brevo.api_key']['secret'] ?? false) === true, 'Brevo global key is not secret.');
+        request('/apibo/settings/brevo.api_key', 200, 'PUT', ['value' => 'fixture-global-only'], $bo);
+        $global = $db->fetchOne('SELECT value FROM symsvel_settings WHERE setting_key = ?', ['brevo.api_key']);
+        ensure(is_string($global) && !str_contains($global, 'fixture-global-only'), 'Global key not encrypted.');
+        foreach ([7 => $app, 8 => $other] as $id => $token) {
+            $secret = 'fixture-individual-'.$id;
+            request('/api/mails/transport/provider', 200, 'PUT', ['provider' => 'brevo', 'parameters' => ['api_key' => $secret], 'revision' => null], $token);
+            $state = request('/api/mails/transport', 200, token: $token)['data'];
+            ensure($state['configuration'] === ['provider' => 'brevo'] && !$state['active'] && !$state['selected'], 'Individual Brevo was activated on save.');
+            ensure(!str_contains(json_encode($state, JSON_THROW_ON_ERROR), $secret), 'Credential leaked in API.');
+            $encrypted = $db->fetchOne('SELECT configuration FROM symsvel_mails_app_transports WHERE owner_id = ?', [$id]);
+            ensure(is_string($encrypted) && !str_contains($encrypted, $secret), 'Individual credential not encrypted.');
+            // No outbound connection: missing verified individual sender must block the test first.
+            request('/api/mails/transport/test-send', 409, 'POST', ['revision' => $state['revision'], 'locale' => 'en'], $token);
+            request('/api/mails/transport/activate', 409, 'POST', ['revision' => $state['revision']], $token);
+        }
+        $first = request('/api/mails/transport', 200, token: $app)['data'];
+        $second = request('/api/mails/transport', 200, token: $other)['data'];
+        request('/api/mails/transport', 409, 'DELETE', ['revision' => $first['revision']], $other);
+        request('/api/mails/transport', 200, 'DELETE', ['revision' => $first['revision']], $app);
+        ensure(request('/api/mails/transport', 200, token: $other)['data'] === $second, 'Other account configuration changed.');
+        request('/api/mails/transport', 200, 'DELETE', ['revision' => $second['revision']], $other);
+        ensure($db->fetchOne('SELECT value FROM symsvel_settings WHERE setting_key = ?', ['brevo.api_key']) === $global, 'Individual operations changed the platform key.');
     }
     $smtp = request('/api/mails/transport', 200, token: $app)['data'];
     ensure($smtp['configuration'] === null && $smtp['active'] === false, 'Unexpected SMTP default.');

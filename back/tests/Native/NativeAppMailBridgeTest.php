@@ -141,7 +141,9 @@ final class NativeAppMailBridgeTest extends TestCase
         self::assertSame('mails', $contributor->moduleId());
         foreach ([7, 8, 9] as $id) {
             $db->transactional(function () use ($repo, $transport, $id): void {
-                $transport->replace($id, null, new \SymSvel\Module\Mails\Mail\AppSmtpConfiguration('smtp.example.com', 465, 'login', 'password'));
+                $transport->replace($id, null, $id === 9
+                    ? new \SymSvel\Module\Mails\Mail\AppSmtpConfiguration('smtp.example.com', 465, 'login', 'password')
+                    : new \SymSvel\Module\Mails\Mail\AppProviderConfiguration('brevo', ['api_key' => 'fixture-'.$id]));
                 $repo->replaceSender($id, null, new AppMailSenderDraft('owner'.$id.'@example.test'));
                 $repo->replaceAppearance($id, 'en', null, new MailAppearance(accentColor: '#112233'));
                 $repo->replaceTemplate($id, 'orders.confirmation', 'en', null, new MailCustomization('Subject'));

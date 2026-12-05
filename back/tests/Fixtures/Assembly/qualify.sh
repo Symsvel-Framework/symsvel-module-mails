@@ -2,13 +2,15 @@
 # Real native Back, migrations, ACL, routing and HTTP; disposable workspace only.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../../../.." && pwd -P)"
-[[ $# == 4 || $# == 5 ]] || exit 1
+[[ $# == 4 || $# == 5 || $# == 6 ]] || exit 1
 back="$(cd "$1" && pwd -P)"
 auth="$(cd "$2" && pwd -P)"
 users="$(cd "$3" && pwd -P)"
 settings="$(cd "$4" && pwd -P)"
 users_before=""
-if [[ $# == 5 ]]; then users_before="$(cd "$5" && pwd -P)"; fi
+if [[ $# -ge 5 ]]; then users_before="$(cd "$5" && pwd -P)"; fi
+brevo=""
+if [[ $# == 6 ]]; then brevo="$(cd "$6" && pwd -P)"; fi
 users_initial="${users_before:-$users}"
 workspace="$(mktemp -d)"
 target="$workspace/backend"
@@ -21,7 +23,10 @@ trap cleanup EXIT
 mkdir -p "$target" "$workspace/.symsvel" "$workspace/sources"
 git -C "$back" archive HEAD | tar -x -C "$target"
 rm -f "$target/composer.lock"
-for entry in "mails:$root" "auth:$auth" "users:$users_initial" "settings:$settings"; do
+entries=("mails:$root" "auth:$auth" "users:$users_initial" "settings:$settings")
+slugs=(mails auth users settings)
+if [[ -n "$brevo" ]]; then entries+=("brevo:$brevo"); slugs+=(brevo); fi
+for entry in "${entries[@]}"; do
     slug="${entry%%:*}"; source="${entry#*:}"
     mkdir "$workspace/sources/$slug"
     git -C "$source" archive HEAD | tar -x -C "$workspace/sources/$slug"
@@ -33,7 +38,7 @@ composer --working-dir="$target" update --no-install --no-scripts --no-plugins -
 php "$back/tests/Fixtures/Composer/prepare-native-dev-resolution.php" "$target" --verify all
 composer --working-dir="$target" audit --locked
 composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist
-for slug in mails auth users settings; do
+for slug in "${slugs[@]}"; do
     if [[ "$slug" == users && -n "$users_before" ]]; then
         test ! -L "$target/vendor/symsvel-framework/module-users"
         cmp "$target/vendor/symsvel-framework/module-users/composer.json" "$workspace/sources/users/composer.json"
@@ -50,6 +55,9 @@ if [[ -n "$users_before" ]]; then
 fi
 php scripts/symsvel-module-precache.php
 php "$back/tests/Fixtures/Deployment/activate-maintenance-assembly.php" "$target"
+if [[ -n "$brevo" ]]; then
+    php -r 'require "vendor/autoload.php"; $bundles=require ".symsvel/bundles.php"; if (!in_array(\SymSvel\Module\Brevo\BrevoBundle::class,$bundles,true)) exit(1);'
+fi
 cp "$root/back/tests/Fixtures/Assembly/QualificationMailProvider.php" src/QualificationMailProvider.php
 cat >> config/services.yaml <<'YAML'
 
@@ -121,4 +129,23 @@ done
 if ! php "$root/back/tests/Fixtures/Assembly/check.php" "$target"; then
     tail -n 100 "$workspace/http.log" >&2
     exit 1
+fi
+# Reuse the same isolated database and real bundle map under the dev kernel.
+if [[ -n "$brevo" ]]; then
+    kill "$server_pid"
+    wait "$server_pid" 2>/dev/null || true
+    server_pid=''
+    sed -i 's/^APP_ENV=prod$/APP_ENV=dev/' .env.local
+    export APP_ENV=dev APP_DEBUG=0
+    php bin/console cache:clear --env=dev --no-interaction
+    php -S 127.0.0.1:18766 -t public public/index.php > "$workspace/http-dev.log" 2>&1 &
+    server_pid=$!
+    for attempt in $(seq 1 30); do
+        if curl --silent --output /dev/null http://127.0.0.1:18766/api/health; then break; fi
+        sleep 1
+    done
+    if ! php "$root/back/tests/Fixtures/Assembly/check.php" "$target" dev; then
+        tail -n 100 "$workspace/http-dev.log" >&2
+        exit 1
+    fi
 fi

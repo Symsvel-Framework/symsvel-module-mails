@@ -330,3 +330,8 @@ The initial choice is the project transport. Existing SMTP fields appear only af
 A stale selection must never be shown as a return to the project transport: delivery is blocked until deactivation. The `default` ID is reserved for UI inheritance, never for a provider.
 
 Duplicate detection in App catalogue descriptors uses SvelteSet in accordance with the Svelte 5 host reactivity and lint rules, without changing validation.
+
+
+### Cross-module Mails/Brevo qualification
+
+Mails CI assembles the Brevo candidate commit into native Back with unchanged module manifests, in a disposable workspace. The prod kernel checks the effective tag, FR/EN and fallback translations, BO/App catalogues, separation of the global key and two encrypted individual keys, cross-account revisions, test/activation rejection without a verified sender. The same Back restarts in dev to verify all four sandboxes in both catalogues and reject browser-supplied network parameters. Both GDPR modes are tested on provider envelopes, preserving another SMTP account. No external Brevo call in the assembly; the bridge is qualified with MockHttpClient in its own CI. The Brevo candidate commit is pinned until coordinated dev integration; actual delivery and user CT remain required.
