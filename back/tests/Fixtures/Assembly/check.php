@@ -83,7 +83,13 @@ try {
     $app = $issuer->issue(new TokenSubject('app', 7), $now)->access->raw;
     $other = $issuer->issue(new TokenSubject('app', 8), $now)->access->raw;
     if ($dev) {
-        $choices = array_column(request('/apibo/settings', 200, token: $bo)['data'], null, 'key')['mails.transport']['choices'];
+        $settings = array_column(request('/apibo/settings', 200, token: $bo)['data'], null, 'key');
+        $global = $db->fetchOne('SELECT value FROM symsvel_settings WHERE setting_key = ?', ['brevo.api_key']);
+        ensure(is_string($global) && (new \SymSvel\Module\Settings\Service\SettingSecretCipher((string) getenv('APP_SECRET')))->decrypt($global) === 'fixture-global-only',
+            'Persisted production secret is not readable with the shared fixture key.');
+        ensure($settings['brevo.api_key']['configured'] === true && $settings['brevo.api_key']['value'] === null,
+            'Dev BO must preserve the configured global secret without exposing it.');
+        $choices = $settings['mails.transport']['choices'];
         foreach (['smtp', 'mailpit', 'mailhog', 'smtp4dev', 'mailtrap', 'brevo'] as $id) {
             ensure(isset($choices[$id]), 'Missing dev platform transport '.$id);
         }

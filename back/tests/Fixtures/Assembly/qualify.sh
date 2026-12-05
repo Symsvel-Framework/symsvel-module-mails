@@ -82,7 +82,9 @@ ENV
 # The new mandatory Documents module needs its actual qualified storage
 # configuration even when this test exercises another native module.
 php -r 'require "vendor/autoload.php"; $env = (new \SymSvel\Tooling\Installation\DocumentStorageProvisioner())->prepareEnvironment(getcwd(), "", true); foreach ($env as $key => $value) { echo $key."=".json_encode($value, JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR).PHP_EOL; }' >> .env.local
-export APP_ENV=prod APP_DEBUG=0
+# A single fixture key must survive both kernel environments: .env.dev can
+# override .env.local under Symfony Dotenv precedence.
+export APP_ENV=prod APP_DEBUG=0 APP_SECRET=symsvel-mails-qualification-only
 export DATABASE_URL="sqlite:///$target/var/qualification.sqlite"
 if [[ -n "$users_before" ]]; then
     # The native transaction checkpoint reads a concrete URL from .env.local.
