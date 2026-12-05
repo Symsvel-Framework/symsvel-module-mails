@@ -10,6 +10,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use SymSvel\Module\Mails\Mail\AppMailAccessDenied;
 use SymSvel\Module\Mails\Mail\AppMailTransportPreferences;
 use SymSvel\Module\Mails\Mail\AppSmtpConfiguration;
+use SymSvel\Module\Mails\Mail\AppProviderConfiguration;
 use SymSvel\Module\Mails\Mail\MailRevisionConflict;
 
 /** Owner-bound configuration, self-test and explicit transport selection. */
@@ -51,6 +52,46 @@ final readonly class AppMailTransportController
                 unset($payload['password']);
             }
             $this->preferences->replace($bearer, $payload['revision'], $draft);
+            return MailJsonRequest::reply(['status' => 'updated']);
+        });
+    }
+
+    #[Route('/providers', name: 'providers', methods: ['GET'])]
+    public function providers(#[\SensitiveParameter] Request $request): JsonResponse
+    {
+        return $this->run($request, function (string $bearer) use ($request): JsonResponse {
+            $locale = $request->query->all()['locale'] ?? 'en';
+            if (!is_string($locale)) return MailJsonRequest::failure(400, 'invalid_request');
+            return MailJsonRequest::reply(['data' => $this->preferences->availableProviders($bearer, $locale)]);
+        });
+    }
+
+    #[Route('/provider', name: 'replace_provider', methods: ['PUT'])]
+    public function replaceProvider(#[\SensitiveParameter] Request $request): JsonResponse
+    {
+        return $this->run($request, function (string $bearer) use ($request): JsonResponse {
+            if (strtolower(trim(explode(';', $request->headers->get('Content-Type', ''))[0])) !== 'application/json') {
+                return MailJsonRequest::failure(415, 'unsupported_media_type');
+            }
+            if (strlen($request->getContent()) > 8192) return MailJsonRequest::failure(400, 'invalid_request');
+            try {
+                $data = json_decode($request->getContent(), true, 8, JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                return MailJsonRequest::failure(400, 'invalid_request');
+            }
+            if (!is_array($data) || count($data) !== 3 || array_diff(array_keys($data), ['provider', 'parameters', 'revision']) !== []
+                || !is_string($data['provider']) || !is_array($data['parameters'])
+                || ($data['revision'] !== null && (!is_string($data['revision']) || !preg_match('/^[a-f0-9]{32}$/D', $data['revision'])))) {
+                return MailJsonRequest::failure(400, 'invalid_request');
+            }
+            try {
+                $value = new AppProviderConfiguration($data['provider'], $data['parameters']);
+            } catch (\InvalidArgumentException) {
+                return MailJsonRequest::failure(422, 'invalid_individual_transport');
+            }
+            $revision = $data['revision'];
+            unset($data);
+            $this->preferences->replace($bearer, $revision, $value);
             return MailJsonRequest::reply(['status' => 'updated']);
         });
     }

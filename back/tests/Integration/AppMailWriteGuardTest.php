@@ -728,7 +728,139 @@ final class AppMailWriteGuardTest extends TestCase
         self::assertNull($repository->configuration(7)['value']);
     }
 
-    public function testNoEligibleTemplateBlocksEveryGuardedOperationAndPreservesPreferences(): void
+    public function testIndividualProviderLifecycleAndDevelopmentRestrictionWithoutBusinessTemplates(): void
+    {
+        [$db, $settings, , $store] = $this->fixture();
+        foreach (AppMailCustomizationPolicy::KEYS as $key) $settings->set($key, '1');
+        $settings->set('mails.sender_email', 'platform@example.test');
+        $settings->set('mails.sender_name', 'Platform');
+        $settings->set('mails.transport', 'smtp');
+        $settings->flush();
+        $config = ORMSetup::createAttributeMetadataConfiguration([dirname(__DIR__, 2).'/src/Entity'], true);
+        $config->enableNativeLazyObjects(true);
+        $repository = new \SymSvel\Module\Mails\Repository\AppMailTransportRepository(
+            new EntityManager($db, $config), new SettingSecretCipher('unit-test-secret'));
+        $identity = new class implements \SymSvel\Module\Mails\Mail\AppMailBearerIdentity {
+            public function resolve(string $rawBearer): ?int { return match ($rawBearer) { str_repeat('A', 43) => 7, str_repeat('B', 43) => 8, default => null }; }
+            public function lockActive(int $ownerId): bool { return in_array($ownerId, [7, 8], true); }
+        };
+        $guard = new AppMailWriteGuard($db, $settings, [$identity], new \SymSvel\Module\Mails\Mail\AppMailTemplateCatalog(new \SymSvel\Module\Mails\Mail\MailTemplateRegistry([])));
+        $mailbox = new class implements \SymSvel\Module\Mails\Mail\AppVerifiedMailbox {
+            public function verifiedAddress(int $ownerId): ?string { return $ownerId === 7 ? 'owner@example.test' : 'other@example.test'; }
+        };
+        $proof = new \SymSvel\Module\Mails\Mail\AppMailSenderProof(new \SymSvel\Module\Mails\Repository\AppMailSenderVerification($db), $mailbox);
+        $senders = new \SymSvel\Module\Mails\Mail\AppMailIndividualSenderResolver($store, $proof, $settings);
+        $provider = new class($db) implements \SymSvel\Module\Mails\Mail\AppIndividualTransportProviderInterface, \SymSvel\Module\Mails\Mail\MailTransportProviderInterface {
+            public int $calls = 0;
+            public function __construct(private Connection $db) {}
+            public function transports(): iterable { yield 'fixture_api' => 'Fixture'; }
+            public function id(): string { return 'fixture_api'; }
+            public function labelKey(): string { return 'fixture.name'; }
+            public function fields(): array { return ['api_key' => ['label' => 'fixture.key', 'type' => 'password']]; }
+            public function validate(#[\SensitiveParameter] array $parameters): void {
+                if (($parameters['api_key'] ?? '') !== 'fixture-owner-secret') throw new \InvalidArgumentException('Never expose this diagnostic.');
+            }
+            public function send(#[\SensitiveParameter] array $parameters, \SymSvel\Module\Mails\Mail\RenderedMail $mail, string $recipient, \SymSvel\Module\Mails\Mail\MailSenderIdentity $identity): void {
+                $this->validate($parameters);
+                if ($this->db->isTransactionActive() || $recipient !== 'owner@example.test' || $identity->email !== 'owner@example.test') throw new \LogicException('Invalid admission.');
+                ++$this->calls;
+            }
+        };
+        $mailer = $this->createMock(\Symfony\Component\Mailer\MailerInterface::class);
+        $mailer->expects(self::once())->method('send')->willReturnCallback(function ($message) use ($db): void {
+            self::assertFalse($db->isTransactionActive());
+            self::assertSame('mailpit', $message->getHeaders()->get('X-Transport')->getBodyAsString());
+        });
+        $nativeSender = new \SymSvel\Module\Mails\Mail\MailSender($mailer);
+        $translator = new \Symfony\Component\Translation\Translator('en');
+        $translator->addLoader('array', new \Symfony\Component\Translation\Loader\ArrayLoader());
+        foreach (['en', 'fr'] as $locale) {
+            $translator->addResource('array', require dirname(__DIR__, 2).'/translations/mails.'.$locale.'.php', $locale, 'mails');
+            $translator->addResource('array', ['fixture.name' => $locale === 'fr' ? 'Fournisseur' : 'Provider', 'fixture.key' => $locale === 'fr' ? 'Clé' : 'Key'], $locale, 'mails');
+        }
+        $dev = new \SymSvel\Module\Mails\Mail\AppIndividualTransportCatalog(new \SymSvel\Module\Mails\Mail\MailTransportCatalog([$provider], 'dev'), $nativeSender, $translator, [$provider]);
+        $prod = new \SymSvel\Module\Mails\Mail\AppIndividualTransportCatalog(new \SymSvel\Module\Mails\Mail\MailTransportCatalog([$provider], 'prod'), $nativeSender, $translator, [$provider]);
+        $smtp = $this->createMock(\SymSvel\Module\Mails\Mail\AppSmtpDeliveryInterface::class);
+        $smtp->expects(self::never())->method('send');
+        $limiter = static fn (string $id) => new \Symfony\Component\RateLimiter\RateLimiterFactory(
+            ['id' => $id, 'policy' => 'sliding_window', 'limit' => 10, 'interval' => '1 minute'],
+            new \Symfony\Component\RateLimiter\Storage\InMemoryStorage());
+        $controller = static function ($catalog) use ($guard, $repository, $senders, $smtp, $limiter, $translator, $mailbox): \SymSvel\Module\Mails\Controller\AppMailTransportController {
+            return new \SymSvel\Module\Mails\Controller\AppMailTransportController(
+                new \SymSvel\Module\Mails\Mail\AppMailTransportPreferences($guard, $repository, $senders, $catalog),
+                new \SymSvel\Module\Mails\Mail\AppMailTransportTest($guard, $repository, $senders, $smtp, $limiter('owner'), $limiter('platform'), $translator, $mailbox, $catalog));
+        };
+        $a = str_repeat('A', 43);
+        $b = str_repeat('B', 43);
+        $request = static fn (string $method, string $bearer, ?array $payload = null, string $query = '') =>
+            \Symfony\Component\HttpFoundation\Request::create('/api/mails/transport'.$query, $method, [], [], [], [
+                'HTTP_AUTHORIZATION' => 'Bearer '.$bearer, 'CONTENT_TYPE' => 'application/json',
+            ], $payload === null ? null : json_encode($payload, JSON_THROW_ON_ERROR));
+        $data = static fn ($response) => json_decode($response->getContent(), true, 16, JSON_THROW_ON_ERROR);
+        $devApi = $controller($dev);
+        $prodApi = $controller($prod);
+        $choices = $data($devApi->providers($request('GET', $a, null, '?locale=fr')))['data'];
+        self::assertSame(['mailpit', 'mailhog', 'smtp4dev', 'mailtrap', 'fixture_api'], array_column($choices, 'id'));
+        self::assertSame('Fournisseur', $choices[4]['label']);
+        self::assertSame('Clé', $choices[4]['fields'][0]['label']);
+        self::assertSame(['fixture_api'], array_column($data($prodApi->providers($request('GET', $a)))['data'], 'id'));
+        $draft = ['provider' => 'fixture_api', 'parameters' => ['api_key' => 'fixture-owner-secret'], 'revision' => null];
+        self::assertSame(422, $devApi->replaceProvider($request('PUT', $a, array_replace($draft, ['parameters' => ['api_key' => 'invalid']])))->getStatusCode());
+        self::assertSame(422, $devApi->replaceProvider($request('PUT', $a, array_replace($draft, ['parameters' => ['api_key' => 'fixture-owner-secret', 'host' => 'localhost']])))->getStatusCode());
+        self::assertSame(409, $prodApi->replaceProvider($request('PUT', $a, ['provider' => 'mailpit', 'parameters' => [], 'revision' => null]))->getStatusCode());
+        self::assertSame(200, $devApi->replaceProvider($request('PUT', $a, $draft))->getStatusCode());
+        $response = $devApi->show($request('GET', $a));
+        self::assertStringNotContainsString('fixture-owner-secret', $response->getContent());
+        $state = $data($response)['data'];
+        self::assertSame(['provider' => 'fixture_api'], $state['configuration']);
+        self::assertFalse($state['active']);
+        self::assertNull($data($devApi->show($request('GET', $b)))['data']['configuration']);
+        $ciphertext = $db->fetchOne('SELECT configuration FROM symsvel_mails_app_transports WHERE owner_id = 7');
+        self::assertStringNotContainsString('fixture-owner-secret', $ciphertext);
+        self::assertSame(409, $devApi->replaceProvider($request('PUT', $a, $draft))->getStatusCode());
+        self::assertSame(409, $devApi->testSend($request('POST', $a, ['revision' => $state['revision'], 'locale' => 'fr']))->getStatusCode());
+        $db->transactional(fn () => $store->replaceSender(7, null, new AppMailSenderDraft('owner@example.test')));
+        $tested = $devApi->testSend($request('POST', $a, ['revision' => $state['revision'], 'locale' => 'fr']));
+        self::assertSame(202, $tested->getStatusCode());
+        self::assertSame(1, $provider->calls);
+        $activated = $devApi->activate($request('POST', $a, ['revision' => $data($tested)['revision']]));
+        self::assertSame(200, $activated->getStatusCode());
+        $resolver = new \SymSvel\Module\Mails\Mail\AppMailDeliveryResolver(
+            new \SymSvel\Module\Mails\Mail\AppMailPlatformSenderResolver($settings, new \SymSvel\Module\Mails\Mail\MailTransportCatalog([$provider], 'prod'), $store, $proof),
+            $senders, $repository, $prod);
+        $admitted = $guard->writeForBearer($a, fn (int $id, AppMailCustomizationPolicy $policy) => $resolver->resolve($id, $policy), true);
+        (new \SymSvel\Module\Mails\Mail\AppMailDelivery($nativeSender, $smtp, $prod))->send(new \SymSvel\Module\Mails\Mail\RenderedMail('Sample', '<p>Sample</p>', 'Sample'), 'owner@example.test', $admitted);
+        self::assertSame(2, $provider->calls);
+        self::assertSame(200, $devApi->replaceProvider($request('PUT', $a, ['provider' => 'mailpit', 'parameters' => [], 'revision' => $data($activated)['revision']]))->getStatusCode());
+        $state = $data($devApi->show($request('GET', $a)))['data'];
+        self::assertFalse($state['active']);
+        $tested = $devApi->testSend($request('POST', $a, ['revision' => $state['revision'], 'locale' => 'en']));
+        self::assertSame(202, $tested->getStatusCode());
+        $activated = $devApi->activate($request('POST', $a, ['revision' => $data($tested)['revision']]));
+        self::assertSame(200, $activated->getStatusCode());
+        $revision = $data($activated)['revision'];
+        $state = $data($prodApi->show($request('GET', $a)))['data'];
+        self::assertTrue($state['selected']);
+        self::assertFalse($state['qualified']);
+        self::assertFalse($state['active']);
+        self::assertSame(409, $prodApi->testSend($request('POST', $a, ['revision' => $revision, 'locale' => 'en']))->getStatusCode());
+        self::assertSame(409, $prodApi->activate($request('POST', $a, ['revision' => $revision]))->getStatusCode());
+        try {
+            $guard->writeForBearer($a, fn (int $id, AppMailCustomizationPolicy $policy) => $resolver->resolve($id, $policy), true);
+            self::fail('Production must not send through a stored dev transport.');
+        } catch (\SymSvel\Module\Mails\Mail\MailTestSendException $e) {
+            self::assertSame('individual_transport_unavailable', $e->reason);
+        }
+        $disabled = $prodApi->deactivate($request('POST', $a, ['revision' => $revision]));
+        self::assertSame(200, $disabled->getStatusCode());
+        self::assertSame(200, $prodApi->reset($request('DELETE', $a, ['revision' => $data($disabled)['revision']]))->getStatusCode());
+        self::assertNull($repository->configuration(7)['value']);
+        $settings->set(AppMailCustomizationPolicy::TRANSPORT_KEY, '0');
+        $settings->flush();
+        self::assertSame(403, $devApi->providers($request('GET', $a))->getStatusCode());
+    }
+
+    public function testNoEligibleTemplateOnlyAllowsExplicitTransportOperations(): void
     {
         [$db, $settings, , $store] = $this->fixture();
         foreach (AppMailCustomizationPolicy::KEYS as $key) $settings->set($key, '1');
@@ -751,9 +883,20 @@ final class AppMailWriteGuardTest extends TestCase
         $guard = new AppMailWriteGuard($db, $settings, [$identity], $catalog);
         $operation = fn (int $id) => $store->replaceSender($id, null, new AppMailSenderDraft('trainer@example.test'));
         $this->denied(fn () => $guard->writeForBearer('student', $operation), 'app_mail_owner_ineligible');
-        $this->denied(fn () => $guard->writeForBearer('student', $operation, true), 'app_mail_owner_ineligible');
+        self::assertSame(8, $guard->writeForBearer('student', fn (int $id) => $id, true));
+        self::assertSame(8, $guard->writeForBearer('student', fn (int $id) => $id, allowTransportOnly: true));
+        $settings->set(AppMailCustomizationPolicy::TRANSPORT_KEY, '0');
+        $settings->flush();
+        $this->denied(fn () => $guard->writeForBearer('student', $operation, true), 'app_custom_transport_disabled');
+        $this->denied(fn () => $guard->writeForBearer('student', $operation, allowTransportOnly: true), 'app_mail_owner_ineligible');
+        $settings->set(AppMailCustomizationPolicy::TRANSPORT_KEY, '1');
+        $settings->flush();
+        $this->denied(fn () => $guard->writeForBearer('invalid', $operation, allowTransportOnly: true), 'app_account_unavailable');
         $this->denied(fn () => $guard->write(8, fn () => self::fail('Ineligible business owner admitted.')), 'app_mail_owner_ineligible');
         self::assertNull($store->sender(8)['value']);
+        $guard->writeForBearer('student', $operation, allowTransportOnly: true);
+        self::assertSame('trainer@example.test', $store->sender(8)['value']->email);
+        self::assertNull($store->sender(7)['value']);
         $guard->writeForBearer('trainer', $operation);
         $access->allowed = false;
         $this->denied(fn () => $guard->writeForBearer('trainer', fn () => self::fail('Revoked permission admitted.')), 'app_mail_owner_ineligible');

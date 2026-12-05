@@ -9,7 +9,13 @@
   let { language }: { language: string } = $props();
   type Section = 'sender' | 'appearance' | 'templates' | 'transport';
   let transportAllowed = $state(false);
-  const sections = $derived<Section[]>(transportAllowed ? ['sender', 'appearance', 'templates', 'transport'] : ['sender', 'appearance', 'templates']);
+  let contentAllowed = $state(false);
+  let ready = $state(false);
+  const sections = $derived<Section[]>([
+    ...(contentAllowed || transportAllowed ? ['sender' as const] : []),
+    ...(contentAllowed ? ['appearance' as const, 'templates' as const] : []),
+    ...(transportAllowed ? ['transport' as const] : [])
+  ]);
   let section = $state<Section>('sender');
   let sender = $state<ReturnType<typeof ProfileMails>>();
   let appearance = $state<ReturnType<typeof ProfileMailAppearance>>();
@@ -38,7 +44,11 @@
   onMount(() => {
     let mounted = true;
     void loadMailCatalogue().then(catalogue => {
-      if (mounted) transportAllowed = catalogue?.customTransportEnabled === true;
+      if (mounted) {
+        transportAllowed = catalogue?.customTransportEnabled === true;
+        contentAllowed = (catalogue?.appearanceLocales.length ?? 0) > 0;
+        ready = true;
+      }
     });
     const beforeUnload = (event: BeforeUnloadEvent): void => {
       if (hasUnsavedChanges() || isBusy()) {
@@ -62,7 +72,11 @@
     {/each}
   </nav>
   {#if busy}<p role="status">{copy(language, 'operationPending')}</p>{/if}
-  {#if section === 'sender'}
+  {#if !ready}
+    <p role="status">{copy(language, 'loading')}</p>
+  {:else if sections.length === 0}
+    <p role="alert">{copy(language, 'failure')}</p>
+  {:else if section === 'sender'}
     <ProfileMails bind:this={sender} {language} />
   {:else if section === 'appearance'}
     <ProfileMailAppearance bind:this={appearance} {language} />

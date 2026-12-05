@@ -266,9 +266,15 @@ jobs:
           ref: 7485503ec0b5229a412c1d48acaf5d2944bf848a
           path: .assembly/users-before
           persist-credentials: false
-      - name: Qualify pre-avatar native update and assembled Mails/Users through real HTTP
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-brevo
+          ref: c41a333e19ff359e7d7617104a42decae6edfcf8
+          path: .assembly/brevo
+          persist-credentials: false
+      - name: Qualify native update and assembled Mails/Users/Brevo through real HTTP
         env:
           SYMSVEL_READ_TOKEN: ${{ github.token }}
         run: |
           export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
-          bash back/tests/Fixtures/Assembly/qualify.sh .assembly/back .assembly/auth .assembly/users .assembly/settings .assembly/users-before
+          bash back/tests/Fixtures/Assembly/qualify.sh .assembly/back .assembly/auth .assembly/users .assembly/settings .assembly/users-before .assembly/brevo

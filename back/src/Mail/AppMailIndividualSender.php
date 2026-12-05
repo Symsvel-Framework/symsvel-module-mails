@@ -7,5 +7,5 @@ namespace SymSvel\Module\Mails\Mail;
 /** Internal immutable admission snapshot; never serialized or queued. */
 final readonly class AppMailIndividualSender
 {
-    public function __construct(public MailSenderIdentity $identity, #[\SensitiveParameter] public AppSmtpConfiguration $configuration) {}
+    public function __construct(public MailSenderIdentity $identity, #[\SensitiveParameter] public AppSmtpConfiguration|AppProviderConfiguration $configuration) {}
 }

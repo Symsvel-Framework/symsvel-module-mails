@@ -12,7 +12,12 @@ if ($target === false || $sources === false || dirname($target) !== dirname($sou
 }
 $manifest = json_decode(file_get_contents($target.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
 $upgrade = ($argv[3] ?? '') === 'upgrade';
-foreach (['mails', 'auth', 'users', 'settings'] as $slug) {
+$modules = ['mails', 'auth', 'users', 'settings'];
+if (is_file($sources.'/brevo/composer.json')) {
+    $modules[] = 'brevo';
+    $manifest['require']['symsvel-framework/module-brevo'] = 'dev-dev';
+}
+foreach ($modules as $slug) {
     $package = 'symsvel-framework/module-'.$slug;
     $path = $sources.'/'.$slug;
     $file = $path.'/composer.json';

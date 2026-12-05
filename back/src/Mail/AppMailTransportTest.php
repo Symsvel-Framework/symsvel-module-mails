@@ -20,6 +20,7 @@ final readonly class AppMailTransportTest
         private RateLimiterFactory $platformLimiter,
         private TranslatorInterface $translator,
         private ?AppVerifiedMailbox $mailbox = null,
+        private ?AppIndividualTransportCatalog $providers = null,
     ) {}
 
     public function test(#[\SensitiveParameter] string $bearer, string $revision, string $locale): string
@@ -36,11 +37,17 @@ final readonly class AppMailTransportTest
             }, true);
 
         $language = $locale === 'fr' ? 'fr' : 'en';
-        $subject = $this->translator->trans('smtp_test.subject', [], 'mails', $language);
-        $text = $this->translator->trans('smtp_test.body', [], 'mails', $language);
+        $prefix = $config instanceof AppProviderConfiguration ? 'individual_test' : 'smtp_test';
+        $subject = $this->translator->trans($prefix.'.subject', [], 'mails', $language);
+        $text = $this->translator->trans($prefix.'.body', [], 'mails', $language);
         $mail = new RenderedMail($subject, '<p>'.htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</p>', $text);
         // DNS and SMTP happen outside the account transaction.
-        $this->delivery->send($config, $mail, $recipient, $identity);
+        if ($config instanceof AppProviderConfiguration) {
+            if ($this->providers === null) throw new MailTestSendException('individual_transport_unavailable', 409);
+            $this->providers->send($config, $mail, $recipient, $identity);
+        } else {
+            $this->delivery->send($config, $mail, $recipient, $identity);
+        }
 
         return $this->guard->writeForBearer($bearer, function (int $ownerId) use ($owner, $revision, $senderRevision, $identity, $recipient): string {
             if ($ownerId !== $owner) {
@@ -66,6 +73,10 @@ final readonly class AppMailTransportTest
         }
         if ($transport['value'] === null) {
             throw new MailTestSendException('smtp_configuration_required', 409);
+        }
+        if ($transport['value'] instanceof AppProviderConfiguration) {
+            if ($this->providers === null) throw new MailTestSendException('individual_transport_unavailable', 409);
+            $this->providers->requireProvider($transport['value']);
         }
         [$senderRevision, $identity] = $this->senders->resolve($ownerId);
         $recipient = $this->mailbox?->verifiedAddress($ownerId);

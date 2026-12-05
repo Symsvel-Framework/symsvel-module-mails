@@ -59,7 +59,7 @@ final readonly class AppMailPlatformSenderResolver
             [$id, $host] = $parts;
             $host = strtolower($host);
             // Exact host only: no wildcard, implicit subdomain or trailing dot.
-            if (!$this->transports->has($id) || !str_contains($host, '.') || str_ends_with($host, '.')
+            if (!$this->transports->isRegistered($id) || !str_contains($host, '.') || str_ends_with($host, '.')
                 || filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false
                 || filter_var($host, FILTER_VALIDATE_IP) !== false) {
                 return false;

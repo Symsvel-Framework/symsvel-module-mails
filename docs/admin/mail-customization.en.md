@@ -30,7 +30,7 @@ If a save or reset is accepted but reloading fails, BO keeps the displayed conte
 
 ### App permissions
 
-Two parameters are declared in the Mails Settings group: enable email customization in the App and allow custom email transport. Both default to disabled. Without App customization, individual transport is never allowed. With customization but no individual transport, accounts will use the platform transport. The Emails profile tab appears only for accounts with at least one authorized business template.
+Two parameters are declared in the Mails Settings group: enable email customization in the App and allow custom email transport. Both default to disabled. Without App customization, individual transport is never allowed. With customization but no individual transport, accounts will use the platform transport. The Emails profile tab appears for active verified accounts with at least one authorized business template or when both switches enable individual transport.
 
 For individual sender addresses on the global transport, enter authorized domains in Settings > Mails (transport:domain, comma-separated). Only authorize domains actually configured with your provider. An empty list blocks individual From addresses without blocking other customization. App feature qualification is ongoing.
 
@@ -38,13 +38,13 @@ For individual sender addresses on the global transport, enter authorized domain
 
 When both switches are enabled, Transport allows saving authenticated SMTP (465/TLS or 587/STARTTLS), testing it using the verified individual From and explicitly activating the result. The test goes to the verified login mailbox. Changing configuration or sender requires requalification; a selected transport that becomes invalid blocks sending instead of silently switching transports. Disabling individual transport in BO enforces the platform path with its sender authorization, preserving preferences. System emails remain on the native path. Before production, HTTPS, APP_DEBUG=0, exclusion of sensitive bodies from logging, execution time limits and outbound network filtering are mandatory. This feature remains under qualification, not released.
 
-App customization is offered only to accounts with at least one authorized business template. Revoking permission hides the feature and blocks operations without erasing preferences. BO test sending now delegates to the native Admins identity through Auth: active account, verified email and completed invitation. All six Auth templates are editable in BO; conditional GDPR inactivity text remains native.
+App template and appearance customization remains limited to accounts with at least one authorized business template. With both switches enabled, Sender and Transport remain available independently of the catalogue. Revoking permission blocks the corresponding operations without erasing preferences. BO test sending now delegates to the native Admins identity through Auth: active account, verified email and completed invitation. All six Auth templates are editable in BO; conditional GDPR inactivity text remains native.
 
 Individual SMTP additionally requires deployment authorization: SYMSVEL_APP_SMTP_DESTINATIONS contains approved server:port pairs separated by commas. An empty or invalid list denies all individual delivery. Example smtp.example.com:587. The developer configures the list in the backend environment and reloads the runtime. Existing platform transports are unaffected. The platform must also enforce outbound connection and overall request duration limits.
 
 ### Pre-release qualification
 
-On Choralys --dev check BO save/reset, actual Auth delivery, authorized App business template, verified sender, SMTP test then activation, BO disable, permission loss and GDPR erasure. Without an eligible business module the App tab must stay absent: never install a CI fixture in production.
+On Choralys --dev check BO save/reset, actual Auth delivery, authorized App business template, verified sender, SMTP test then activation, BO disable, permission loss and GDPR erasure. Without an eligible business module, the App tab shows only Sender and Transport when both switches are enabled; otherwise it stays absent. Never install a CI fixture in production.
 
 
 ### Customization alerts
@@ -54,3 +54,9 @@ An incompatible global override appears in BO alerts for accounts authorized to 
 ### Individual SMTP operating conditions
 
 Do not enable individual transport until the developer and host have completed [network, duration and security qualification](../dev/guides/mail-customization.en.md#individual-smtp-operating-qualification-2026-12-03). The 8-second socket timeout is not a maximum delivery duration. Without these guarantees, keep individual transport disabled and its allowlist empty. App customization and platform transport do not require individual activation. Verify receipt of an accepted test in your mailbox; do not automatically retry after an interruption.
+
+
+**Environment:** Mailpit, MailHog, smtp4dev and sandbox Mailtrap are offered only in `APP_ENV=dev`. In production, choose SMTP or an installed real provider. An old test value is rejected during delivery until corrected, without automatic fallback. The individual App catalogue follows this rule in the current workstream (integration still to be qualified).
+
+
+In the App profile, the project transport is inherited by default. Choose a provider offered by the server, save parameters, test and explicitly activate. Deactivate preserves individual configuration; Restore defaults deletes it. Dev test transports reuse project services without requesting network parameters. The individual Brevo adapter remains under qualification.

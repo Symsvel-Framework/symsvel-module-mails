@@ -51,7 +51,7 @@ final readonly class AppMailVerificationService
                 throw new AppMailVerificationException('sender_verification_rate_limited', 429);
             }
             return $this->verification->issue($ownerId, $revision, new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
-        });
+        }, allowTransportOnly: true);
         if ($challenge === null) {
             return 'already_verified';
         }
@@ -81,6 +81,6 @@ final readonly class AppMailVerificationService
     public function confirm(#[\SensitiveParameter] string $bearer, #[\SensitiveParameter] string $code): bool
     {
         return $this->guard->writeForBearer($bearer, fn (int $ownerId): bool =>
-            $this->verification->consume($ownerId, $code, new \DateTimeImmutable('now', new \DateTimeZone('UTC'))));
+            $this->verification->consume($ownerId, $code, new \DateTimeImmutable('now', new \DateTimeZone('UTC'))), allowTransportOnly: true);
     }
 }

@@ -74,6 +74,17 @@ final class ConfiguredMailSenderTest extends TestCase
         );
     }
 
+    public function testProductionRejectsPreviouslySavedSandboxTransportWithoutSending(): void
+    {
+        $settings = $this->settings('sender@example.test', 'SymSvel', 'mailpit');
+        $mailer = $this->createMock(MailerInterface::class);
+        $mailer->expects(self::never())->method('send');
+        $sender = new ConfiguredMailSender(new MailSender($mailer), $settings,
+            new \SymSvel\Module\Mails\Mail\MailTransportCatalog(environment: 'prod'));
+        $this->expectException(\LogicException::class);
+        $sender->send(new RenderedMail('Test', '<p>Test</p>', 'Test'), 'recipient@example.test');
+    }
+
     public function testSelectedTransportDoesNotProbeLocalServices(): void
     {
         $settings = $this->settings('sender@example.test', 'SymSvel', 'smtp4dev');

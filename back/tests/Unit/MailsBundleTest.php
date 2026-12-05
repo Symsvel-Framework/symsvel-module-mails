@@ -24,6 +24,7 @@ final class MailsBundleTest extends TestCase
         (new MailsBundle())->loadExtension([], $configurator, $builder);
 
         self::assertTrue($builder->hasDefinition(MailTransportCatalog::class));
+        self::assertSame('%kernel.environment%', $builder->getDefinition(MailTransportCatalog::class)->getArgument('$environment'));
         self::assertTrue($builder->hasDefinition(MailsSettingDefinitionProvider::class));
         $definition = $builder->getDefinition(MailsSettingDefinitionProvider::class);
         self::assertTrue($definition->isAutowired());

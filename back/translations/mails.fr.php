@@ -8,4 +8,10 @@ return ['preview.subject' => 'Exemple de message', 'preview.body' => 'Ceci est u
     'preview.variable' => 'Exemple',
     'smtp_test.subject' => '[TEST] Configuration SMTP individuelle',
     'smtp_test.body' => 'Ceci est un message de test de votre transport SMTP individuel. Aucun envoi métier n’a été activé.',
+    'individual_test.subject' => '[TEST] Transport e-mail individuel',
+    'individual_test.body' => 'Ceci est un message de test de votre transport e-mail individuel. Aucun envoi métier n’a été activé.',
+    'individual_transport.mailpit' => 'Mailpit (développement)',
+    'individual_transport.mailhog' => 'MailHog (développement)',
+    'individual_transport.smtp4dev' => 'smtp4dev (développement)',
+    'individual_transport.mailtrap' => 'Mailtrap (bac à sable)',
 ];
