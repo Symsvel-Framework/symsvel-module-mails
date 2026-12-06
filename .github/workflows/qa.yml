@@ -1,7 +1,13 @@
 name: QA
-on: [push, pull_request]
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
 concurrency:
-  group: mails-qa-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   test:
@@ -34,5 +40,241 @@ jobs:
           composer install --no-interaction --prefer-dist --no-progress
           composer audit --locked
       - name: Lint PHP sources and tests
-        run: find back/src back/tests -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l
+        run: find back/src back/tests Migration -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l
       - run: composer qa
+
+      - name: Qualify real SMTP TLS on loopback
+        run: python3 back/tests/Fixtures/SmtpTls/qualify.py
+
+      - name: Checkout Auth native contracts
+        uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-auth
+          ref: dev
+          path: .native-contracts/auth
+          persist-credentials: false
+      - name: Checkout Users native identity
+        uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-users
+          ref: dev
+          path: .native-contracts/users
+          persist-credentials: false
+      - name: Checkout GDPR native contracts
+        uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-gdpr
+          ref: dev
+          path: .native-contracts/gdpr
+          persist-credentials: false
+      - name: Checkout Admins native identity
+        uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-admins
+          ref: dev
+          path: .native-contracts/admins
+          persist-credentials: false
+      - name: Qualify native BO and App identity and GDPR adapters
+        run: vendor/bin/phpunit -c back/phpunit.xml.dist --bootstrap back/tests/native-bootstrap.php back/tests/Native
+
+  bo-integration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout BO host on dev
+        uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-bo
+          ref: dev
+          path: assembled-bo
+          token: ${{ github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: assembled-bo/package-lock.json
+      - name: Assemble Mails BO route like Tooling
+        run: |
+          mkdir -p assembled-bo/src/lib/modules/mails/routes/mails
+          mkdir -p assembled-bo/src/routes/mails assembled-bo/src/lib/translations/mails
+          cp bo/src/lib/modules/mails/*.ts bo/src/lib/modules/mails/*.svelte assembled-bo/src/lib/modules/mails/
+          cp bo/src/lib/translations/*.ts assembled-bo/src/lib/translations/mails/
+          cp bo/src/routes/mails/+page.svelte assembled-bo/src/lib/modules/mails/routes/mails/+page.svelte
+          cp bo/tests/presentation.test.ts bo/tests/visual-editor.svelte.test.ts assembled-bo/src/lib/modules/mails/
+          cat > assembled-bo/src/routes/mails/+page.svelte <<'ROUTE'
+          <script lang="ts">
+            import ModulePage from '#lib/modules/mails/routes/mails/+page.svelte';
+          </script>
+          <ModulePage />
+          ROUTE
+      - name: Install BO dependencies
+        working-directory: assembled-bo
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        working-directory: assembled-bo
+        run: npx playwright install --with-deps chromium
+      - name: Match BO formatting conventions
+        working-directory: assembled-bo
+        run: npm run format
+      - name: Validate assembled BO Mails
+        working-directory: assembled-bo
+        run: |
+          npm run check
+          npm run lint
+          npm run build
+          npm run test:unit -- --run
+
+  app-integration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout App host on dev
+        uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-app
+          ref: dev
+          path: assembled-app
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: assembled-app/package-lock.json
+      - name: Assemble Mails App component like Tooling
+        run: |
+          mkdir -p assembled-app/src/lib/modules/mails assembled-app/src/lib/translations/mails
+          cp app/src/lib/modules/mails/*.ts app/src/lib/modules/mails/*.svelte assembled-app/src/lib/modules/mails/
+          cp app/src/lib/translations/*.ts assembled-app/src/lib/translations/mails/
+          cp app/tests/*.svelte.test.ts assembled-app/src/lib/modules/mails/
+      - name: Install App dependencies
+        working-directory: assembled-app
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        working-directory: assembled-app
+        run: npx playwright install --with-deps chromium
+      - name: Match App formatting conventions
+        working-directory: assembled-app
+        run: npm run format
+      - name: Validate assembled App Mails
+        working-directory: assembled-app
+        run: |
+          npm run check
+          npm run lint
+          npm run build
+          npm run test:unit -- --run
+
+  database-matrix:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [postgres, mysql, mariadb]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: symsvel_ci
+          POSTGRES_PASSWORD: symsvel_ci_only
+          POSTGRES_DB: symsvel_mails_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U symsvel_ci -d symsvel_mails_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: symsvel_ci_only
+          MYSQL_DATABASE: symsvel_mails_ci
+          MYSQL_USER: symsvel_ci
+          MYSQL_PASSWORD: symsvel_ci_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -psymsvel_ci_only"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: symsvel_ci_only
+          MARIADB_DATABASE: symsvel_mails_ci
+          MARIADB_USER: symsvel_ci
+          MARIADB_PASSWORD: symsvel_ci_only
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, sodium, intl, openssl
+          coverage: none
+      - name: Install public Composer dependencies
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          composer install --no-interaction --prefer-dist --no-progress
+          composer audit --locked
+      - name: Execute real database integration suite
+        env:
+          SYMSVEL_MAILS_TEST_ENGINE: ${{ matrix.engine }}
+          SYMSVEL_MAILS_TEST_PASSWORD: symsvel_ci_only
+        run: vendor/bin/phpunit -c back/phpunit.xml.dist back/tests/Integration/MailDatabaseMatrixTest.php
+
+  assembled-mails:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-back
+          ref: dev
+          path: .assembly/back
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-auth
+          ref: dev
+          path: .assembly/auth
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-users
+          ref: dev
+          path: .assembly/users
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-settings
+          ref: dev
+          path: .assembly/settings
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, ctype, iconv, intl, sodium, curl, openssl, dom, mbstring, fileinfo
+          coverage: none
+          tools: composer:v2
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-users
+          ref: 7485503ec0b5229a412c1d48acaf5d2944bf848a
+          path: .assembly/users-before
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-brevo
+          ref: dev
+          path: .assembly/brevo
+          persist-credentials: false
+      - name: Qualify native update and assembled Mails/Users/Brevo through real HTTP
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          bash back/tests/Fixtures/Assembly/qualify.sh .assembly/back .assembly/auth .assembly/users .assembly/settings .assembly/users-before .assembly/brevo

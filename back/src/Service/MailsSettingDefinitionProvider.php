@@ -43,5 +43,29 @@ final class MailsSettingDefinitionProvider implements SettingDefinitionProviderI
             choices: ($this->transports ?? new MailTransportCatalog())->choices(),
             description: 'Un seul transport actif. Liste déclarative : le service et ses accès doivent être configurés par le développeur.',
         );
+        yield new SettingDefinition(
+            key: 'app_customization_enabled',
+            label: 'Enable email customization in the App',
+            group: 'mail',
+            type: 'boolean',
+            required: true,
+            defaultValue: '0',
+            description: 'Allow users to customize their own authorized transactional emails.',
+        );
+        yield new SettingDefinition(
+            key: 'app_custom_transport_enabled',
+            label: 'Allow custom email transport',
+            group: 'mail',
+            type: 'boolean',
+            required: true,
+            defaultValue: '0',
+            description: 'Allow individual transport only when App email customization is enabled. Otherwise the platform transport is mandatory.',
+        );
+        yield new SettingDefinition(
+            key: 'app_sender_domains',
+            label: 'Allowed App sender domains',
+            group: 'mail',
+            description: 'Comma-separated transport:domain pairs authorized by the platform. Empty denies individual addresses on the platform transport.',
+        );
     }
 }

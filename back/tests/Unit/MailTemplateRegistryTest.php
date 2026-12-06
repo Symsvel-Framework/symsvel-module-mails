@@ -25,6 +25,14 @@ final class MailTemplateRegistryTest extends TestCase
         self::assertCount(1, $registry->all());
     }
 
+    public function testTemplateIdentifiersFitThePersistenceContract(): void
+    {
+        $paths = ['en' => ['subject' => 's', 'html' => 'h', 'text' => 't']];
+        self::assertSame(str_repeat('a', 190), (new MailTemplate(str_repeat('a', 190), $paths))->id);
+        $this->expectException(\InvalidArgumentException::class);
+        new MailTemplate(str_repeat('a', 191), $paths);
+    }
+
     public function testRejectsDuplicateIds(): void
     {
         $template = new MailTemplate('auth.app.password_reset', [

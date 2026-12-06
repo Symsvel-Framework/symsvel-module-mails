@@ -15,9 +15,11 @@
 > [!WARNING]
 > **SymSvel est en cours de développement.** Les fonctionnalités et procédures peuvent évoluer ou présenter des anomalies. **Utilisation à vos risques et périls.**
 
-Module de **configuration et d'envoi des e-mails transactionnels** : identité expéditrice via Settings, registre de templates et rendu, intégration à Symfony Mailer. La personnalisation des templates depuis le BO fait l'objet d'un chantier distinct (`Mail Custom`).
+Module natif de configuration, rendu, personnalisation et envoi des e-mails transactionnels. Le BO propose l'édition des modèles autorisés, l'apparence globale, les aperçus et les tests. L'App propose les préférences individuelles des comptes éligibles, avec expéditeur vérifié et transport plateforme ou SMTP individuel autorisé. Auth et GDPR conservent leur circuit système ; les modules métier optent explicitement pour le rendu contextuel.
 
-Dépend de Settings et déclare notamment `mails.sender_email`, `mails.sender_name` et `mails.transport`. Voir la [documentation développeur](docs/dev/index.md).
+Native transactional email configuration, rendering, customization and delivery. BO provides authorized template editing, global appearance, previews and self-tests. Eligible App accounts can customize their own preferences, with verified sender and platform or approved individual SMTP delivery. Auth and GDPR retain their system delivery path; business modules explicitly opt into contextual rendering.
+
+Documentation courante : [développeur FR](docs/dev/guides/mail-customization.md), [EN](docs/dev/guides/mail-customization.en.md), [administration FR](docs/admin/index.md), [EN](docs/admin/mail-customization.en.md). Qualification automatisée des quatre SGBD, des interfaces et du Back assemblé réussie au lot 11D ; CT et promotion stable encore requis.
 
 ---
 
@@ -44,3 +46,15 @@ SymSvel vous est utile et vous souhaitez me remercier ? **Offrez-moi une bière 
 ## Promotion stable (24/11/2026)
 
 Les contraintes Composer de publication sont stables (`^1.0`), sans modifier le canal `dev`. Publier après les dépendances, leur indexation et les CI vertes. CT stable distinct.
+
+### Dépendance temporaire du chantier App / Temporary App work dependency
+
+Sur `dev`, Settings reste requis en `dev-dev` pour son contrat de valeurs par défaut et ses lectures persistées. Avant publication stable, remplacer cette contrainte par la version minimale stable qualifiée.
+
+On `dev`, Settings remains required as `dev-dev` for its default-value contract and persisted reads. Before a stable release, replace this constraint with the qualified minimum stable version.
+
+## Promotion stable décembre 2026 / December 2026 stable promotion
+
+FR : la distribution stable utilise des contraintes Composer sémantiques pour les contrats qualifiés, sans dépendance de développement obligatoire. Les versions minimales de cette promotion sont : `module-settings: ^1.0.3`. Le canal dev conserve son processus de qualification native. La CI de cette PR doit résoudre les tags réels avant merge ; aucun contournement de stabilité.
+
+EN: the stable distribution uses semantic Composer constraints for qualified contracts, with no mandatory development dependency. The minimum versions for this promotion are listed above. The dev channel retains its native qualification process. This PR must pass CI against the actual tags before merge; no stability bypass.
