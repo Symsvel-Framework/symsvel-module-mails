@@ -8,7 +8,7 @@
         "symfony/framework-bundle": "^8.1",
         "symfony/mailer": "^8.1",
         "twig/twig": "^3.0",
-        "symsvel-framework/module-settings": "dev-dev",
+        "symsvel-framework/module-settings": "^1.0.3",
         "doctrine/doctrine-bundle": "^2.15 || ^3.0",
         "doctrine/orm": "^3.0",
         "ext-dom": "*",
@@ -45,8 +45,8 @@
             "manifest": "module.json"
         },
         "branch-alias": {
-            "dev-main": "1.0.x-dev",
-            "dev-dev": "1.0.x-dev"
+            "dev-main": "1.1.x-dev",
+            "dev-dev": "1.1.x-dev"
         }
     },
     "repositories": [
