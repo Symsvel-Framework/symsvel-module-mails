@@ -154,3 +154,9 @@ La QA PHP exécute `composer audit --locked` après installation. Aucun avis n'e
 FR : Le BO réutilise les panneaux, barres d'actions et jetons de saisie natifs. L'éditeur visuel est partagé BO/App : les sources et tests restent strictement identiques, avec les jetons de l'hôte et les valeurs de repli portables existantes. Les couleurs de représentation du bouton e-mail et le fond blanc de l'aperçu restent indépendants du thème BO ; aucun changement du HTML généré ni du sandbox. Utiliser le BO natif mis à jour avant la synchronisation du module (`symsvel update bo`, puis `symsvel update`). CT visuel clair/sombre et responsive requis.
 
 EN: BO reuses native panels, action bars and form tokens. The visual editor is shared by BO/App: sources and tests remain identical, using host tokens with existing portable fallbacks. The mail button representation and white preview background remain independent of the BO theme; no generated HTML or sandbox changes. Update the native BO before synchronizing the module (`symsvel update bo`, then `symsvel update`). Light/dark and responsive visual crash tests are required.
+
+## Design System BO — formulaires / forms (29/12/2026)
+
+FR : Les champs natifs de l’éditeur BO utilisent `bo-control` et `bo-label`. VisualMailEditor partagé avec App, l’iframe de prévisualisation isolée, et les cases d’héritage gardent leur fonctionnement et leur style spécialisé. Les styles génériques sont fournis par le BO `dev`. API, validation métier et traductions FR/EN inchangées.
+
+EN: Native BO editor fields use `bo-control` and `bo-label`. The shared App VisualMailEditor, isolated preview iframe and inheritance checkboxes retain their behaviour and specialized styles. The generic styles are supplied by the BO `dev` host. APIs, business validation and FR/EN dictionaries are unchanged.

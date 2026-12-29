@@ -276,12 +276,12 @@
           <div class="fields">
             {#each parts as part (part)}
               <section class="field">
-                <label for={'mail-' + part}>{t(part)}</label>
+                <label class="bo-label" for={'mail-' + part}>{t(part)}</label>
                 {#if mayEdit}
                   <label class="inherit"><input type="checkbox" checked={draft[part] === null} disabled={busy || (detail.customization?.[part] != null && !mayReset)} onchange={event => toggleInheritance(part, event.currentTarget.checked)}/> {t('inherit')}</label>
                 {/if}
                 {#if part === 'subject'}
-                  <input id="mail-subject" type="text" bind:this={subjectInput} value={draft.subject ?? detail.native.subject} oninput={event => draft.subject = event.currentTarget.value} onfocus={() => target = 'subject'} readonly={!mayEdit || draft.subject === null || busy}/>
+                  <input class="bo-control" id="mail-subject" type="text" bind:this={subjectInput} value={draft.subject ?? detail.native.subject} oninput={event => draft.subject = event.currentTarget.value} onfocus={() => target = 'subject'} readonly={!mayEdit || draft.subject === null || busy}/>
                 {:else if part === 'html'}
                   {#if mayEdit && draft.html !== null}
                     <div class="toolbar bo-cluster">
@@ -298,10 +298,10 @@
                     </div>
                     {#if linkEditor}
                       <div class="field">
-                        <label for="mail-link-label">{t('linkLabel')}</label>
-                        <input id="mail-link-label" bind:value={linkLabel} disabled={busy}/>
-                        <label for="mail-link-url">{t('linkUrl')}</label>
-                        <input id="mail-link-url" bind:value={linkUrl} disabled={busy}/>
+                        <label class="bo-label" for="mail-link-label">{t('linkLabel')}</label>
+                        <input class="bo-control" id="mail-link-label" bind:value={linkLabel} disabled={busy}/>
+                        <label class="bo-label" for="mail-link-url">{t('linkUrl')}</label>
+                        <input class="bo-control" id="mail-link-url" bind:value={linkUrl} disabled={busy}/>
                         <label class="inherit"><input type="checkbox" bind:checked={linkAsButton} disabled={busy}/> {t('asButton')}</label>
                         <Button variant="secondary" onclick={insertLink} disabled={busy || !linkLabel.trim() || !linkUrl.trim()}>{t('insertLink')}</Button>
                       </div>
@@ -310,10 +310,10 @@
                   {#if mayEdit && draft.html !== null && !sourceMode}
                     <VisualMailEditor bind:this={visualEditor} source={draft.html} {language} disabled={busy} onChange={value => draft.html = value} onFocus={() => target = 'html'}/>
                   {:else}
-                    <textarea id="mail-html" rows="10" bind:this={htmlInput} value={draft.html ?? detail.native.html} oninput={event => draft.html = event.currentTarget.value} onfocus={() => target = 'html'} readonly={!mayEdit || draft.html === null || busy}></textarea>
+                    <textarea class="bo-control" id="mail-html" rows="10" bind:this={htmlInput} value={draft.html ?? detail.native.html} oninput={event => draft.html = event.currentTarget.value} onfocus={() => target = 'html'} readonly={!mayEdit || draft.html === null || busy}></textarea>
                   {/if}
                 {:else}
-                  <textarea id="mail-text" rows="8" bind:this={textInput} value={draft.text ?? detail.native.text} oninput={event => draft.text = event.currentTarget.value} onfocus={() => target = 'text'} readonly={!mayEdit || draft.text === null || busy}></textarea>
+                  <textarea class="bo-control" id="mail-text" rows="8" bind:this={textInput} value={draft.text ?? detail.native.text} oninput={event => draft.text = event.currentTarget.value} onfocus={() => target = 'text'} readonly={!mayEdit || draft.text === null || busy}></textarea>
                 {/if}
                 {#if draft[part] !== null}<details><summary>{t('native')}</summary><pre>{detail.native[part]}</pre></details>{/if}
               </section>
@@ -356,11 +356,11 @@
         <div class="appearance-fields">
           {#each appearanceFields as field (field)}
             <div class="field">
-              <label for={'appearance-' + field}>{t(field)}</label>
+              <label class="bo-label" for={'appearance-' + field}>{t(field)}</label>
               {#if field.endsWith('Html') || field.endsWith('Text')}
-                <textarea id={'appearance-' + field} rows="5" value={appearanceValue[field] ?? ''} placeholder={appearance.inherited ? appearance.effective?.[field] ?? '' : ''} oninput={event => appearanceValue[field] = event.currentTarget.value || null} readonly={!mayAppearance || busy}></textarea>
+                <textarea class="bo-control" id={'appearance-' + field} rows="5" value={appearanceValue[field] ?? ''} placeholder={appearance.inherited ? appearance.effective?.[field] ?? '' : ''} oninput={event => appearanceValue[field] = event.currentTarget.value || null} readonly={!mayAppearance || busy}></textarea>
               {:else}
-                <input id={'appearance-' + field} type="text" value={appearanceValue[field] ?? ''} placeholder={appearance.inherited ? appearance.effective?.[field] ?? '' : ''} oninput={event => appearanceValue[field] = event.currentTarget.value || null} readonly={!mayAppearance || busy}/>
+                <input class="bo-control" id={'appearance-' + field} type="text" value={appearanceValue[field] ?? ''} placeholder={appearance.inherited ? appearance.effective?.[field] ?? '' : ''} oninput={event => appearanceValue[field] = event.currentTarget.value || null} readonly={!mayAppearance || busy}/>
               {/if}
             </div>
           {/each}
@@ -406,12 +406,9 @@
   .editor-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); gap: var(--bo-space-6); align-items: start; }
   .fields, .field, .variable { display: grid; gap: var(--bo-space-2); min-width: 0; }
   .field { padding: var(--bo-space-3) 0; }
-  .field label { font-weight: var(--bo-font-weight-action); }
   .field .inherit { font-weight: 400; }
-  input:not([type='checkbox']), textarea { width: 100%; box-sizing: border-box; padding: var(--bo-space-3); border: 1px solid var(--bo-border); border-radius: var(--bo-radius-control); font: inherit; background: var(--bo-input); color: var(--bo-text); min-width: 0; min-height: var(--bo-control-height); }
   textarea, pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   textarea { resize: vertical; }
-  input:focus-visible, textarea:focus-visible { outline: var(--bo-focus-width) solid var(--bo-focus); outline-offset: var(--bo-focus-offset); }
   .variables h2 { margin: 0; font-size: var(--bo-font-size-lg); }
   .variable { border-top: 1px solid var(--bo-border); padding-top: var(--bo-space-3); }
   .variable code { overflow-wrap: anywhere; }
