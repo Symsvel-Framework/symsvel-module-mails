@@ -121,8 +121,11 @@ describe('Native Mails BO design system', () => {
     const source = readFileSync(new URL('./routes/mails/+page.svelte', import.meta.url), 'utf8');
     expect(source).toContain('bo-panel bo-stack');
     expect(source).toContain('bo-panel-muted');
-    expect(source).toContain('var(--bo-control-height)');
-    expect(source).toContain('var(--bo-focus)');
+    expect(source).toContain('bo-label');
+    expect(source).toMatch(/<textarea\s+class="bo-control"/);
+    expect(source).toMatch(/<input\s+class="bo-control"/);
+    expect(source).toMatch(/<input\s+type="checkbox"/);
+    expect(source).not.toContain('var(--bo-control-height)');
     expect(source.split('<style>')[1]).not.toMatch(/#[0-9a-f]{3,8}\b/i);
   });
 });
