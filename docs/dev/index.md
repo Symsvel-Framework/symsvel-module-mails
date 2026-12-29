@@ -148,3 +148,9 @@ CT XT avec paramètres manquants puis renseignés.
 ## Audit des dépendances
 
 La QA PHP exécute `composer audit --locked` après installation. Aucun avis n'est exclu ; un audit vert ne remplace ni les tests ni le CT.
+
+## Design System BO (2026-12-29)
+
+FR : Le BO réutilise les panneaux, barres d'actions et jetons de saisie natifs. L'éditeur visuel est partagé BO/App : les sources et tests restent strictement identiques, avec les jetons de l'hôte et les valeurs de repli portables existantes. Les couleurs de représentation du bouton e-mail et le fond blanc de l'aperçu restent indépendants du thème BO ; aucun changement du HTML généré ni du sandbox. Utiliser le BO natif mis à jour avant la synchronisation du module (`symsvel update bo`, puis `symsvel update`). CT visuel clair/sombre et responsive requis.
+
+EN: BO reuses native panels, action bars and form tokens. The visual editor is shared by BO/App: sources and tests remain identical, using host tokens with existing portable fallbacks. The mail button representation and white preview background remain independent of the BO theme; no generated HTML or sandbox changes. Update the native BO before synchronizing the module (`symsvel update bo`, then `symsvel update`). Light/dark and responsive visual crash tests are required.
