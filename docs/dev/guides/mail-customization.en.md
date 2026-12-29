@@ -339,3 +339,7 @@ Mails CI assembles Brevo dev into native Back with unchanged module manifests, i
 On HTTP failure in disposable dev assembly, CI also reports ERROR/CRITICAL/ALERT/EMERGENCY entries from the dev Monolog log, without SQL debug traces or request bodies. Expected HTTP status remains unchanged; diagnostics do not disable the profiler or access checks.
 
 The multi-environment fixture exports the same synthetic APP_SECRET for both kernels. Symfony loads .env.dev after .env.local: without isolation, a dev-specific value could change the encryption key. The test verifies that the global Brevo key written in prod remains decryptable in dev and is never exposed by the BO. No database reset or change to encryption.
+
+## Design System BO
+
+BO reuses native panels, action bars and form tokens. The visual editor is shared by BO/App: sources and tests remain identical, using host tokens with existing portable fallbacks. The mail button representation and white preview background remain independent of the BO theme; no generated HTML or sandbox changes.

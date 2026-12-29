@@ -82,6 +82,11 @@ describe('Restricted visual mail editor', () => {
     render(VisualMailEditor, { source: '<p>Hello</p>', language: 'en', onChange: value => { changed = value; }, onFocus: () => {} });
     const editor = page.getByRole('textbox', { name: 'HTML body' });
     await expect.element(editor).toHaveTextContent('Hello');
+    const editable = editor.element() as HTMLElement;
+    editable.style.setProperty('--bo-radius-control', '13px');
+    editable.style.setProperty('--bo-space-3-5', '19px');
+    expect(getComputedStyle(editable).borderRadius).toBe('13px');
+    expect(getComputedStyle(editable).paddingTop).toBe('19px');
     await editor.fill('Updated');
     expect(changed).toContain('Updated');
   });

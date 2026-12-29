@@ -245,8 +245,8 @@
 </script>
 
 <svelte:head><title>{t('title')} | {$brandName} BO</title></svelte:head>
-<div class="mails-page">
-  <header class="heading">
+<div class="mails-page bo-stack bo-u-gap-4">
+  <header class="heading bo-cluster bo-u-between">
     <div><h1>{t('heading')}</h1><p>{t('intro')}</p></div>
     <Button variant="secondary" onclick={reload} disabled={busy}>{t('refresh')}</Button>
   </header>
@@ -255,11 +255,11 @@
   {#if needsRefresh && !busy}<Alert kind="info">{t('refreshRequired')}</Alert>{/if}
   {#if busy}<p role="status">{t('loading')}</p>{/if}
   {#if catalogue}
-    <nav class="tabs" aria-label={t('title')}>
+    <nav class="tabs bo-cluster" aria-label={t('title')}>
       <Button variant={mode === 'templates' ? 'primary' : 'secondary'} aria-pressed={mode === 'templates'} onclick={() => selectMode('templates')} disabled={busy || needsRefresh}>{t('templates')}</Button>
       <Button variant={mode === 'appearance' ? 'primary' : 'secondary'} aria-pressed={mode === 'appearance'} onclick={() => selectMode('appearance')} disabled={busy || needsRefresh}>{t('appearance')}</Button>
     </nav>
-    <section class="panel">
+    <section class="panel bo-panel bo-stack bo-u-gap-4">
       <div class="selectors">
         {#if mode === 'templates'}
           <Dropdown value={selected} label={t('template')} options={catalogue.data.map(item => ({ value: item.id, label: templateName(language, item.id) }))} onChange={value => { void selectTemplate(value); }} disabled={busy || needsRefresh || catalogue.data.length === 0}/>
@@ -284,7 +284,7 @@
                   <input id="mail-subject" type="text" bind:this={subjectInput} value={draft.subject ?? detail.native.subject} oninput={event => draft.subject = event.currentTarget.value} onfocus={() => target = 'subject'} readonly={!mayEdit || draft.subject === null || busy}/>
                 {:else if part === 'html'}
                   {#if mayEdit && draft.html !== null}
-                    <div class="toolbar">
+                    <div class="toolbar bo-cluster">
                       <Button variant="secondary" onclick={() => { sourceMode = !sourceMode; error = ''; }} disabled={busy}>{sourceMode ? t('visualMode') : t('sourceMode')}</Button>
                       <Button variant="secondary" onclick={() => addFormat('p')} disabled={busy}>{t('formatParagraph')}</Button>
                       <Button variant="secondary" onclick={() => addFormat('strong')} disabled={busy}>{t('formatBold')}</Button>
@@ -319,7 +319,7 @@
               </section>
             {/each}
           </div>
-          <aside class="variables">
+          <aside class="variables bo-panel bo-panel-muted bo-stack bo-u-p-4 bo-u-gap-2">
             <h2>{t('variables')}</h2><p>{t('editorHint')}</p>
             {#if mayEdit}
               <Dropdown value={target} label={t('selectPart')} options={parts.map(part => ({value: part, label: t(part)}))} onChange={value => { target = value as Part; }} disabled={busy}/>
@@ -342,7 +342,7 @@
         {#each problems as problem, index (index)}
           <Alert kind="error">{errorCopy(language, problem.code)} {problem.part ? t(problem.part as Part) : ''} {problem.variable ?? ''}</Alert>
         {/each}
-        <div class="actions">
+        <div class="actions bo-cluster">
           {#if mayReset && detail.customization !== null}<Button variant="secondary" onclick={reset} disabled={busy}>{t('reset')}</Button>{/if}
           {#if mayEdit}<Button variant="secondary" onclick={showPreview} disabled={busy || problems.length > 0}>{t('preview')}</Button>{/if}
           {#if mayEdit}<Button variant="success" onclick={save} disabled={busy || !dirty || resetForbidden || problems.length > 0}>{t('save')}</Button>{/if}
@@ -366,7 +366,7 @@
           {/each}
         </div>
         {#if mayAppearance}
-          <div class="actions">
+          <div class="actions bo-cluster">
             {#if appearance.customization !== null}<Button variant="secondary" onclick={reset} disabled={busy}>{t('reset')}</Button>{/if}
             <Button variant="secondary" onclick={showPreview} disabled={busy}>{t('preview')}</Button>
             <Button variant="success" onclick={save} disabled={busy || !dirty}>{t('save')}</Button>
@@ -374,7 +374,7 @@
         {/if}
       {/if}
       {#if displayedPreview}
-        <section class="preview-panel">
+        <section class="preview-panel bo-stack">
           <h2>{t('preview')}</h2>
           <p>{t('previewHint')}</p>
           <strong>{t('subject')} : {displayedPreview.subject}</strong>
@@ -382,7 +382,7 @@
             <iframe title={t('preview')} sandbox="" referrerpolicy="no-referrer" srcdoc={previewDocument(displayedPreview.html)}></iframe>
           </div>
           <details><summary>{t('text')}</summary><pre>{displayedPreview.text}</pre></details>
-          <div class="actions">
+          <div class="actions bo-cluster">
             {#if catalogue.permissions['test:send']}
               {#if catalogue.testSendAvailable}
                 <Button variant="secondary" onclick={sendTest} disabled={busy}>{t('sendTest')}</Button>
@@ -399,28 +399,25 @@
 </div>
 
 <style>
-  .mails-page { max-width: 1200px; margin: 0 auto; display: grid; gap: 16px; }
-  .heading, .actions, .tabs, .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .heading { justify-content: space-between; }
+  .mails-page { max-width: 1200px; margin: 0 auto; }
   .heading h1 { margin: 0; }
   .heading p, small, .field details, .variables p { color: var(--bo-muted); }
-  .panel { padding: 24px; background: var(--bo-surface); color: var(--bo-text); border: 1px solid var(--bo-border); border-radius: 14px; display: grid; gap: 16px; }
-  .selectors, .appearance-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-  .editor-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); gap: 24px; align-items: start; }
-  .fields, .field, .variables, .variable { display: grid; gap: 8px; min-width: 0; }
-  .field { padding: 12px 0; }
-  .field label { font-weight: 650; }
+  .selectors, .appearance-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--bo-space-4); }
+  .editor-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); gap: var(--bo-space-6); align-items: start; }
+  .fields, .field, .variable { display: grid; gap: var(--bo-space-2); min-width: 0; }
+  .field { padding: var(--bo-space-3) 0; }
+  .field label { font-weight: var(--bo-font-weight-action); }
   .field .inherit { font-weight: 400; }
-  input:not([type='checkbox']), textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--bo-border); border-radius: 8px; background: var(--bo-input); color: var(--bo-text); font: inherit; }
+  input:not([type='checkbox']), textarea { width: 100%; box-sizing: border-box; padding: var(--bo-space-3); border: 1px solid var(--bo-border); border-radius: var(--bo-radius-control); font: inherit; background: var(--bo-input); color: var(--bo-text); min-width: 0; min-height: var(--bo-control-height); }
   textarea, pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   textarea { resize: vertical; }
-  input:focus-visible, textarea:focus-visible { outline: 2px solid var(--bo-focus); outline-offset: 2px; }
-  .variables { padding: 16px; border: 1px solid var(--bo-border); border-radius: 10px; background: var(--bo-surface-muted); }
-  .variables h2 { margin: 0; font-size: 1.1rem; }
-  .variable { border-top: 1px solid var(--bo-border); padding-top: 12px; }
+  input:focus-visible, textarea:focus-visible { outline: var(--bo-focus-width) solid var(--bo-focus); outline-offset: var(--bo-focus-offset); }
+  .variables h2 { margin: 0; font-size: var(--bo-font-size-lg); }
+  .variable { border-top: 1px solid var(--bo-border); padding-top: var(--bo-space-3); }
   .variable code { overflow-wrap: anywhere; }
   .actions { justify-content: flex-end; }
-  .preview-panel { display: grid; gap: 12px; border-top: 1px solid var(--bo-border); padding-top: 16px; }
+  .preview-panel { border-top: 1px solid var(--bo-border); padding-top: var(--bo-space-4); }
+  /* Email preview is a separate document, not a BO theme surface. */
   .preview-panel iframe { width: 100%; height: 440px; border: 1px solid var(--bo-border); background: white; pointer-events: none; }
-  @media (max-width: 800px) { .editor-grid, .selectors, .appearance-fields { grid-template-columns: 1fr; } .panel { padding: 16px; } }
+  @media (max-width: 800px) { .editor-grid, .selectors, .appearance-fields { grid-template-columns: 1fr; } .panel { padding: var(--bo-space-4); } }
 </style>

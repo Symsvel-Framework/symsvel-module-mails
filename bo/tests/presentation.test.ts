@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { copy, errorCopy, contentDraft, appearanceDraft, draftViolations, variableToken, insertAt, linkMarkup, linkAtSelection, changeLinkPresentation, previewDocument, writeDraft, readMailSelection, selectionPath, type Variable } from './presentation';
 
@@ -112,5 +113,16 @@ describe('Staged mail selection', () => {
   it('localizes the post-write refresh warning with English fallback', () => {
     expect(copy('fr', 'refreshAfterWriteFailed')).toContain('acceptée');
     expect(copy('de', 'refreshAfterWriteFailed')).toBe(copy('en', 'refreshAfterWriteFailed'));
+  });
+});
+
+describe('Native Mails BO design system', () => {
+  it('uses the native panels and form tokens without changing preview isolation', () => {
+    const source = readFileSync(new URL('./routes/mails/+page.svelte', import.meta.url), 'utf8');
+    expect(source).toContain('bo-panel bo-stack');
+    expect(source).toContain('bo-panel-muted');
+    expect(source).toContain('var(--bo-control-height)');
+    expect(source).toContain('var(--bo-focus)');
+    expect(source.split('<style>')[1]).not.toMatch(/#[0-9a-f]{3,8}\b/i);
   });
 });
